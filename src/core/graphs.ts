@@ -17,7 +17,8 @@ import {
   writeJson,
 } from './files.js';
 import { withGraphLock } from './lock.js';
-import { assertNoLiveWork } from './work.js';
+import { validateSwarm } from './swarm.js';
+import { assertNoLiveWork, liveWork } from './work.js';
 import { parseGraph, parseNodes } from './mermaid.js';
 import { readProduct } from './products.js';
 import {
@@ -297,7 +298,29 @@ export function setNode(
           readGraph(dir, link);
         }
       }
-      Object.assign(node, patch);
+      if (
+        patch.swarm !== undefined ||
+        (patch.owner === 'human' && node.swarm)
+      ) {
+        const live = liveWork(dir, graph.id).filter((r) => r.node === id);
+        if (live.length)
+          throw new Error(
+            `Stop the ${live.length} running agent${live.length === 1 ? '' : 's'} first`,
+          );
+      }
+      const swarm =
+        patch.swarm === null
+          ? undefined
+          : patch.swarm === undefined
+            ? node.swarm
+            : validateSwarm(dir, id, patch.swarm);
+      if (swarm && (patch.owner ?? node.owner) !== 'agent')
+        throw new Error('Swarm nodes must be agent-owned');
+      const { swarm: _swarm, ...fields } = patch;
+      void _swarm;
+      Object.assign(node, fields);
+      if (swarm) node.swarm = swarm;
+      else delete node.swarm;
     },
     'node_set',
   );

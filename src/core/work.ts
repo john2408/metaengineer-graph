@@ -129,63 +129,94 @@ export function assertNoLiveWorktree(dir: string, path: string) {
       .filter((r) => r.worktree?.path === path),
   );
 }
+export type WorkInput = Pick<
+  WorkRow,
+  'node' | 'item' | 'round' | 'kind' | 'harness' | 'brief'
+> &
+  Partial<Pick<WorkRow, 'model' | 'branchPrefix' | 'repo' | 'paths'>>;
+
+// Call only while holding the graph lock; batches preflight every input before writes.
+export function validateWorkLocked(
+  dir: string,
+  graphId: string,
+  input: WorkInput,
+) {
+  const graph = readGraph(dir, graphId);
+  if (graph.archivedAt)
+    throw new Error('Cannot reserve work on an archived graph');
+  validateId(input.node);
+  if (!Object.hasOwn(graph.nodes, input.node))
+    throw new Error(`Unknown node: ${input.node}`);
+  validateId(input.item);
+  if (!Number.isInteger(input.round) || input.round < 1)
+    throw new Error('Round must be a positive integer');
+  if (!['classify', 'implement', 'review'].includes(input.kind))
+    throw new Error('Invalid work kind');
+  text(input.brief, 'Brief', true);
+  if (input.model !== undefined) text(input.model, 'Model', true);
+  if (input.repo !== undefined) validateId(input.repo);
+  if (input.branchPrefix !== undefined)
+    text(input.branchPrefix, 'Branch prefix', true);
+  const adapter = getHarness(input.harness, {
+    genericHarnesses: loadGenericHarnesses(dir),
+  });
+  if (
+    liveWork(dir, graphId).some(
+      (r) =>
+        r.node === input.node &&
+        r.item === input.item &&
+        r.round === input.round,
+    )
+  )
+    throw new Error(
+      'Work already queued or running for this node, item and round',
+    );
+  safePath(dir, 'work', graphId);
+  return adapter;
+}
 export function reserveWork(
   dir: string,
   graphId: string,
-  input: Pick<
-    WorkRow,
-    'node' | 'item' | 'round' | 'kind' | 'harness' | 'brief'
-  > &
-    Partial<Pick<WorkRow, 'model' | 'branchPrefix' | 'repo'>>,
+  input: WorkInput,
 ): WorkRow {
-  return withGraphLock(dir, graphId, () => {
-    const graph = readGraph(dir, graphId);
-    if (graph.archivedAt)
-      throw new Error('Cannot reserve work on an archived graph');
-    validateId(input.node);
-    if (!Object.hasOwn(graph.nodes, input.node))
-      throw new Error(`Unknown node: ${input.node}`);
-    validateId(input.item);
-    if (!Number.isInteger(input.round) || input.round < 1)
-      throw new Error('Round must be a positive integer');
-    if (!['classify', 'implement', 'review'].includes(input.kind))
-      throw new Error('Invalid work kind');
-    text(input.brief, 'Brief', true);
-    if (input.model !== undefined) text(input.model, 'Model', true);
-    if (input.repo !== undefined) validateId(input.repo);
-    if (input.branchPrefix !== undefined)
-      text(input.branchPrefix, 'Branch prefix', true);
-    const adapter = getHarness(input.harness, {
-      genericHarnesses: loadGenericHarnesses(dir),
-    });
-    if (
-      liveWork(dir, graphId).some(
-        (r) =>
-          r.node === input.node &&
-          r.item === input.item &&
-          r.round === input.round,
-      )
-    )
-      throw new Error(
-        'Work already queued or running for this node, item and round',
-      );
-    const row: WorkRow = {
-      ...input,
-      id: `w-${randomBytes(4).toString('hex')}`,
-      graph: graphId,
-      sandboxed: adapter.sandbox.sandboxed,
-      launchToken: randomBytes(32).toString('hex'),
-      branchPrefix: input.branchPrefix ?? `swarm/${input.node}/`,
-      result: 'queued',
-      createdAt: new Date().toISOString(),
-      tokens: null,
-      minutes: null,
-    };
-    // Invariants 1, 2: registration persists first and starts no process.
-    writeJson(workPath(dir, graphId, row.id), row);
-    atomicWrite(workPath(dir, graphId, row.id, 'brief.md'), row.brief);
-    return row;
+  return withGraphLock(dir, graphId, () =>
+    reserveWorkLocked(dir, graphId, input),
+  );
+}
+/** Caller holds the graph lock; never nest withGraphLock. Starts no process. */
+export function reserveWorkLocked(
+  dir: string,
+  graphId: string,
+  input: WorkInput,
+): WorkRow {
+  const adapter = validateWorkLocked(dir, graphId, input);
+  const row: WorkRow = {
+    ...input,
+    id: `w-${randomBytes(4).toString('hex')}`,
+    graph: graphId,
+    sandboxed: adapter.sandbox.sandboxed,
+    launchToken: randomBytes(32).toString('hex'),
+    branchPrefix: input.branchPrefix ?? `swarm/${input.node}/`,
+    result: 'queued',
+    createdAt: new Date().toISOString(),
+    tokens: null,
+    minutes: null,
+  };
+  // Swarm invariant 6: registration persists first and starts no process.
+  writeJson(workPath(dir, graphId, row.id), row);
+  atomicWrite(workPath(dir, graphId, row.id, 'brief.md'), row.brief);
+  appendEvent(dir, graphId, {
+    ts: row.createdAt,
+    type: 'work',
+    by: 'mg',
+    node: row.node,
+    work: row.id,
+    item: row.item,
+    round: row.round,
+    harness: row.harness,
+    result: 'queued',
   });
+  return row;
 }
 export function processStartTime(pid: number): string | undefined {
   if (!Number.isInteger(pid) || pid <= 0) return undefined;

@@ -14,7 +14,7 @@ import { atomicWrite, isMissing, safePath, text } from './files.js';
 import { useGraph } from './graphs.js';
 import { createProduct, productDir } from './products.js';
 
-export const exampleNames = ['bike-shop'] as const;
+export const exampleNames = ['bike-shop', 'swarm-demo'] as const;
 
 export interface ExampleOptions {
   id?: string;
@@ -30,6 +30,9 @@ export function installExample(
     throw new Error(
       `Unknown example: ${name}; available: ${exampleNames.join(', ')}`,
     );
+  const swarm = name === 'swarm-demo';
+  const title = swarm ? 'Offline swarm demo' : 'Bike shop demo';
+  const repoName = swarm ? 'swarm-demo-site' : 'bike-shop-site';
   const id = opts.id ?? name;
   const target = productDir(home, id);
   if (existsSync(target)) throw new Error(`Product already exists: ${id}`);
@@ -83,20 +86,26 @@ export function installExample(
       'commit',
       '-q',
       '-m',
-      'Bike shop demo site',
+      swarm ? 'Swarm demo site' : 'Bike shop demo site',
     );
     const product = createProduct(home, {
       id,
-      name: 'Bike shop demo',
+      name: title,
       pattern: 'monorepo',
-      repos: [{ name: 'bike-shop-site', path: repoDir, mode: 'existing' }],
-      rules:
-        'A finished bicycle-shop example. The graph preserves the original run and reviews.',
+      repos: [{ name: repoName, path: repoDir, mode: 'existing' }],
+      rules: swarm
+        ? 'Offline fake workers deliver branches. Stop at the existing human gate before any ordinary merge.'
+        : 'A finished bicycle-shop example. The graph preserves the original run and reviews.',
     });
     productCreated = true;
     for (const { file, content } of graphFiles)
       atomicWrite(join(target, 'graphs', file), content);
-    useGraph(target, 'bike-shop-site');
+    if (swarm)
+      atomicWrite(
+        join(target, 'swarm-items.json'),
+        readFileSync(join(source, 'swarm-items.json'), 'utf8'),
+      );
+    useGraph(target, swarm ? 'swarm-demo' : 'bike-shop-site');
     return product;
   } catch (error) {
     if (productCreated) rmSync(target, { recursive: true, force: true });

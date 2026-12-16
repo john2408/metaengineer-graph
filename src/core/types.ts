@@ -60,7 +60,18 @@ export interface Evidence {
   link?: string;
   ok?: boolean;
 }
+export interface Swarm {
+  items: string;
+  harnesses: string[];
+  reviewer?: string;
+  max: number;
+  branchPrefix: string;
+  repo?: string;
+}
+export type SwarmInput = Omit<Swarm, 'max' | 'branchPrefix'> &
+  Partial<Pick<Swarm, 'max' | 'branchPrefix'>>;
 export interface NodeState {
+  swarm?: Swarm;
   owner: Owner;
   agent?: string;
   role?: string;
@@ -74,7 +85,7 @@ export interface NodeState {
 }
 export type NodePatch = Partial<
   Pick<NodeState, 'owner' | 'agent' | 'role' | 'links' | 'description'>
->;
+> & { swarm?: SwarmInput | null };
 export interface AutonomyBudget {
   parallel: number;
   workerMinutes: number;
@@ -133,6 +144,7 @@ export interface GraphEvent {
     | 'worktree-removed'
     | 'session-deleted'
     | 'gate-notified'
+    | 'swarm-notified'
     | 'autonomy'
     | 'budget'
     | 'stop'
@@ -231,6 +243,7 @@ export interface HostInfo {
 }
 
 export interface WorkRow {
+  paths?: string[];
   id: string;
   graph: string;
   node: string;

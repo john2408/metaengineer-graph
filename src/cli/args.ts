@@ -13,7 +13,18 @@ export function parseArgs(args: string[]) {
     }
     const name = arg.slice(2);
     if (options.has(name)) throw new Error(`Duplicate option --${name}`);
-    if (['json', 'help', 'ok', 'fail', 'list', 'all'].includes(name))
+    if (
+      [
+        'json',
+        'help',
+        'ok',
+        'fail',
+        'list',
+        'all',
+        'swarm',
+        'no-swarm',
+      ].includes(name)
+    )
       options.set(name, true);
     else {
       const value = args[++i];

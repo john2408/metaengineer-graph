@@ -1,0 +1,20 @@
+[
+  {
+    "id": "welcome",
+    "title": "Add a welcome page",
+    "brief": "FAKE_WRITE welcome.html <h1>Welcome to the neighbourhood workshop</h1>\nFAKE_SLEEP 2",
+    "paths": ["welcome.html"]
+  },
+  {
+    "id": "hours",
+    "title": "Add workshop hours",
+    "brief": "FAKE_WRITE hours.html <h1>Workshop hours</h1><p>Saturday, 10am to 2pm</p>\nFAKE_SLEEP 2",
+    "paths": ["hours.html"]
+  },
+  {
+    "id": "contact",
+    "title": "Add a contact page",
+    "brief": "FAKE_WRITE contact.html <h1>Contact</h1><p>Visit the neighbourhood workshop desk.</p>\nFAKE_SLEEP 2",
+    "paths": ["contact.html"]
+  }
+]

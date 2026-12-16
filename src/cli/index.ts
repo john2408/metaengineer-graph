@@ -20,6 +20,13 @@ import type { GraphKind, MarkStatus, Owner } from '../core/types.js';
 import { checkAutonomy, readAutonomy, turnOff } from '../core/autonomy.js';
 import { parseArgs } from './args.js';
 import { checkWork } from '../core/supervise.js';
+import {
+  startSwarm,
+  redoSwarm,
+  waitSwarm,
+  collectSwarm,
+  formatSwarm,
+} from '../core/swarm.js';
 import { listWork, requestStop, stopAll } from '../core/work.js';
 import {
   listTemplates,
@@ -39,6 +46,12 @@ mg graph use <id>
 mg template list
 mg template save <graph> [--id <id>] [--to product|repo:<name>]
 mg node set <node> [--graph <id>] [--owner agent|human] [--agent <name>] [--role <role>] [--description "…"] [--links <graph-id,...>]
+mg node set <node> --swarm --items file:<path> --harnesses a,b [--reviewer r] [--max n] [--branch-prefix p] [--repo name] [--graph <id>]
+mg node set <node> --no-swarm [--graph <id>]
+mg swarm start <node> [--graph <id>] [--json]
+mg swarm redo <node> --items a,b [--note "…"] [--graph <id>] [--json]
+mg swarm wait <node> [--graph <id>] [--timeout <seconds>] [--json]
+mg swarm collect <node> [--graph <id>] [--json]
 mg evidence <node> "<summary>" [--link <url-or-path>] [--ok | --fail] [--graph <id>]
 mg mark <node> pending|running|done|failed|skipped [--graph <id>] [--note "…"]
 mg gate open <node> [--graph <id>] [--note "…"]
@@ -55,7 +68,8 @@ mg example --list
 
 Node defaults: --graph, then MG_GRAPH, then the shared current graph.
 MG_SESSION attributes marks, gate opens and evidence to their terminal session.
-Humans decide gates in the UI. Wait exits: 0 approved, 3 rejected, 4 timeout.
+Humans decide gates in the UI. Gate wait exits: 0 approved, 3 rejected, 4 timeout.
+Swarm wait exits: 0 all delivered, 5 failed/stopped, 4 timeout.
 `;
 
 async function main() {
@@ -81,6 +95,8 @@ async function main() {
       'graph new',
       'graph use',
       'node set',
+      'swarm start',
+      'swarm redo',
       'template save',
       'work stop',
       'work check',
@@ -117,7 +133,8 @@ async function main() {
     command === 'gate' ||
     command === 'template' ||
     command === 'autonomy' ||
-    command === 'work'
+    command === 'work' ||
+    command === 'swarm'
       ? `${command} ${action}`
       : command;
   const specs: Record<string, [number, string[]]> = {
@@ -130,12 +147,31 @@ async function main() {
     'graph use': [3, []],
     'node set': [
       3,
-      ['graph', 'owner', 'agent', 'role', 'links', 'description'],
+      [
+        'graph',
+        'owner',
+        'agent',
+        'role',
+        'links',
+        'description',
+        'swarm',
+        'no-swarm',
+        'items',
+        'harnesses',
+        'reviewer',
+        'max',
+        'branch-prefix',
+        'repo',
+      ],
     ],
     evidence: [3, ['graph', 'link', 'ok', 'fail']],
     mark: [3, ['graph', 'note']],
     'gate open': [3, ['graph', 'note']],
     'gate wait': [3, ['graph', 'timeout']],
+    'swarm start': [3, ['graph']],
+    'swarm redo': [3, ['graph', 'items', 'note']],
+    'swarm wait': [3, ['graph', 'timeout']],
+    'swarm collect': [3, ['graph']],
     'work check': [2, ['graph']],
     'work list': [2, ['graph']],
     'work stop': [args.has('all') ? 2 : 3, ['graph', 'all']],
@@ -265,8 +301,77 @@ async function main() {
     );
     return;
   }
+  if (command === 'swarm') {
+    if (action === 'start' || action === 'redo') {
+      if (action === 'redo' && !args.has('items'))
+        throw new Error('--items is required');
+      const result =
+        action === 'start'
+          ? startSwarm(dir, graphId, id)
+          : redoSwarm(
+              dir,
+              graphId,
+              id,
+              args.value('items')!.split(','),
+              args.value('note'),
+            );
+      emit(
+        result,
+        `${result.created.length} queued${result.autonomyOn ? '' : '; the launcher starts them when autonomous mode is on'}${result.skipped.length ? `\nSkipped: ${result.skipped.map((s) => `${s.item} (round ${s.round}, ${s.result})`).join(', ')}` : ''}`,
+      );
+    } else if (action === 'wait') {
+      const code = await waitSwarm(
+        dir,
+        graphId,
+        id,
+        args.has('timeout') ? Number(args.value('timeout')) : undefined,
+      );
+      emit(
+        { code, ...(code === 4 ? { timeout: true } : {}) },
+        code === 4
+          ? 'Timed out waiting for swarm'
+          : code === 5
+            ? 'Swarm finished with failed or stopped items'
+            : 'Swarm finished: all delivered',
+      );
+      process.exitCode = code;
+    } else {
+      const rows = collectSwarm(dir, graphId, id);
+      emit(rows, formatSwarm(rows));
+    }
+    return;
+  }
   if (command === 'node') {
+    if (args.has('swarm') && args.has('no-swarm'))
+      throw new Error('--swarm and --no-swarm are mutually exclusive');
+    if (
+      ['items', 'harnesses', 'reviewer', 'max', 'branch-prefix', 'repo'].some(
+        (k) => args.has(k),
+      ) &&
+      !args.has('swarm')
+    )
+      throw new Error('Swarm options require --swarm');
+    if (args.has('swarm') && (!args.has('items') || !args.has('harnesses')))
+      throw new Error('--swarm requires --items and --harnesses');
     const node = setNode(dir, graphId, id, {
+      ...(args.has('no-swarm')
+        ? { swarm: null }
+        : args.has('swarm')
+          ? {
+              swarm: {
+                items: args.value('items')!,
+                harnesses: args.value('harnesses')!.split(','),
+                ...(args.has('reviewer')
+                  ? { reviewer: args.value('reviewer') }
+                  : {}),
+                ...(args.has('max') ? { max: Number(args.value('max')) } : {}),
+                ...(args.has('branch-prefix')
+                  ? { branchPrefix: args.value('branch-prefix') }
+                  : {}),
+                ...(args.has('repo') ? { repo: args.value('repo') } : {}),
+              },
+            }
+          : {}),
       ...(args.has('owner') ? { owner: args.value('owner') as Owner } : {}),
       ...(args.has('agent') ? { agent: args.value('agent') } : {}),
       ...(args.has('role') ? { role: args.value('role') } : {}),

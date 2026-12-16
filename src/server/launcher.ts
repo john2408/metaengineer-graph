@@ -5,10 +5,11 @@ import {
   type ChildProcess,
 } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { atomicWrite, isMissing, safePath, writeJson } from '../core/files.js';
+import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
 import type { HarnessAdapter } from '../core/harnesses/types.js';
@@ -55,6 +56,12 @@ interface LauncherOptions {
   intervalMs?: number;
   shimPath?: string;
   startupToken?: string;
+  notifySwarm?: (
+    product: string,
+    graph: string,
+    node: string,
+    counts: { delivered: number; failed: number },
+  ) => boolean;
   /** Limit for one `git worktree add` (default 120 s, as before). */
   checkoutTimeoutMs?: number;
 }
@@ -243,14 +250,19 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // Fetch/checkout/version checks can outlast the remaining active-time budget.
     // Every readiness check, especially the final spawn lock, accrues and enforces it.
     accountBudgetsLocked(dir, graph, Date.now());
+    const rows = listWork(dir, graphId);
+    const running = rows.filter((r) => r.result === 'running');
+    const swarm = graph.nodes[row.node]?.swarm;
+    // Swarm invariant 3: both budgets are checked in the final spawn lock.
+    if (swarm && running.filter((r) => r.node === row.node).length >= swarm.max)
+      return undefined;
     // Invariant 10: recheck on disk under the graph lock, including queued state.
     if (
       row.result !== 'queued' ||
-      !!duplicateOf(row, listWork(dir, graphId)) ||
+      !!duplicateOf(row, rows) ||
       !graph.autonomy?.on ||
       graph.archivedAt ||
-      listWork(dir, graphId).filter((r) => r.result === 'running').length >=
-        graph.autonomy.budget.parallel
+      running.length >= graph.autonomy.budget.parallel
     )
       return undefined;
     const adapter = getHarness(row.harness, {
@@ -567,6 +579,45 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       }
     });
   }
+  function notifyFinished(dir: string, graphId: string) {
+    if (!options.notifySwarm) return;
+    withGraphLock(dir, graphId, () => {
+      const graph = readGraph(dir, graphId),
+        rows = listWork(dir, graphId);
+      for (const [node, state] of Object.entries(graph.nodes)) {
+        if (!state.swarm) continue;
+        const items = swarmItems(rows, node);
+        if (!items.length || !items.every((i) => i.finished)) continue;
+        const key = `${node}:${items
+          .map((i) => i.current.id)
+          .sort()
+          .join(',')}`;
+        if (
+          graph.events.some(
+            (e) =>
+              e.type === 'swarm-notified' && e.node === node && e.note === key,
+          )
+        )
+          continue;
+        const delivered = items.filter(
+          (i) => i.current.result === 'delivered',
+        ).length;
+        if (
+          options.notifySwarm!(basename(dir), graphId, node, {
+            delivered,
+            failed: items.length - delivered,
+          })
+        )
+          appendEvent(dir, graphId, {
+            ts: new Date().toISOString(),
+            type: 'swarm-notified',
+            by: 'launcher',
+            node,
+            note: key,
+          });
+      }
+    });
+  }
   // Public for deterministic offline tests. A timer tick never escapes an error,
   // and overlapping calls on this launcher cannot launch the same queue twice.
   async function runTick() {
@@ -625,6 +676,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
           (r) => r.result === 'queued',
         ))
           await launch(dir, graphId, row.id);
+        notifyFinished(dir, graphId);
       } catch {
         /* Retry next tick. */
       }

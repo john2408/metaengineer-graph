@@ -886,3 +886,49 @@ it('refuses a graph delete before touching anything when any session would lose 
   expect(registry.deleteGraph('demo', 'work', true).sessions).toHaveLength(2);
   expect(existsSync(dirty.worktree!.path)).toBe(false);
 });
+
+it('swarm notices share gate delivery rules, including a foreground change before Enter', async () => {
+  vi.useFakeTimers();
+  try {
+    const dir = join(f.home, 'demo');
+    createGraph(dir, 'other', { title: 'Other' });
+    const checks: { proc: ReturnType<typeof spawn>; notify: boolean }[] = [];
+    for (const foreground of [
+      'claude',
+      'codex',
+      'zsh',
+      'unknown',
+      'exited',
+      'other',
+    ]) {
+      const session = registry.create('demo', {
+        graphId: foreground === 'other' ? 'other' : 'work',
+      });
+      const proc = vi.mocked(spawn).mock.results.at(-1)!.value;
+      proc.process = ['other', 'exited'].includes(foreground)
+        ? 'claude'
+        : foreground;
+      if (foreground === 'exited') endSession(session.id);
+      checks.push({ proc, notify: ['claude', 'codex'].includes(foreground) });
+    }
+    expect(
+      registry.notifySwarm('demo', 'work', 'a', { delivered: 3, failed: 0 }),
+    ).toBe(true);
+    for (const { proc, notify } of checks) {
+      if (notify)
+        expect(proc.write).toHaveBeenCalledExactlyOnceWith(
+          'Swarm a finished: 3 delivered, 0 failed. Run: mg swarm collect a --json, then continue the graph.',
+        );
+      else expect(proc.write).not.toHaveBeenCalled();
+    }
+    Object.defineProperty(checks[0].proc, 'process', {
+      value: 'zsh',
+      configurable: true,
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(checks[0].proc.write).toHaveBeenCalledTimes(1);
+    expect(checks[1].proc.write).toHaveBeenLastCalledWith('\r');
+  } finally {
+    vi.useRealTimers();
+  }
+});
