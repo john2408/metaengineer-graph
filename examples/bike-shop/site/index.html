@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Spoke &amp; Chain Cycles — Bikes, fitting &amp; service</title>
+  <meta name="description" content="Spoke & Chain Cycles: road, mountain, gravel, city and e-bikes with expert fitting and same-week service.">
+  <script>document.documentElement.classList.add('js')</script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/home.css">
+  <link rel="stylesheet" href="css/detail.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="logo" href="index.html">Spoke <span>&amp;</span> Chain</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="catalog.html">Catalog</a></li>
+          <li><a href="index.html#visit">Visit</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="hero" aria-labelledby="hero-title">
+      <div class="container hero__inner">
+        <div class="hero__copy">
+          <p class="hero__eyebrow">Berlin bike shop &amp; workshop since 2009</p>
+          <h1 id="hero-title">Ride further. Fix less.</h1>
+          <p class="hero__lede">Road, gravel, mountain, city and e-bikes, fitted to you and kept running by mechanics who ride every day.</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="catalog.html">Browse bikes</a>
+            <a class="btn" href="#visit">Book a service</a>
+          </div>
+        </div>
+        <div class="hero__art">
+          <img src="img/photos/hero.jpg" alt="Sand-coloured gravel bike with a frame bag, leaning against a brick wall in the workshop" width="1200" height="900" fetchpriority="high">
+        </div>
+      </div>
+    </section>
+
+    <section class="section value-props" aria-labelledby="value-title">
+      <div class="container">
+        <h2 id="value-title" class="visually-hidden">Why ride with us</h2>
+        <ul class="value-props__list" role="list">
+          <li class="value-prop">
+            <svg class="value-prop__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="12" cy="5" r="2.5"/><path d="M12 8v6m0 0-4 6m4-6 4 6M6 11h12"/>
+            </svg>
+            <h3>Expert fitting</h3>
+            <p>Every bike leaves set up for your body: saddle height, reach and cleats, measured on our fit bike.</p>
+          </li>
+          <li class="value-prop">
+            <svg class="value-prop__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M14.5 6.5a4 4 0 0 0-5.3 5.3L4 17l3 3 5.2-5.2a4 4 0 0 0 5.3-5.3l-2.5 2.5-2.5-.5-.5-2.5z"/>
+            </svg>
+            <h3>Same-week service</h3>
+            <p>Book a service slot and get your bike back within the week, with a clear quote before we start.</p>
+          </li>
+          <li class="value-prop">
+            <svg class="value-prop__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9 8.5 6H7m8 3 1-3h2"/>
+            </svg>
+            <h3>Test rides any day</h3>
+            <p>Take any bike in the shop round the block, or out for an hour on the canal path. No appointment needed.</p>
+          </li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="section featured" aria-labelledby="featured-title">
+      <div class="container">
+        <div class="section-head">
+          <h2 id="featured-title">Featured bikes</h2>
+          <a class="section-head__link" href="catalog.html">See all bikes <span aria-hidden="true">→</span></a>
+        </div>
+        <ul class="card-grid" id="featured-grid" role="list"></ul>
+        <p class="featured__status" id="featured-status" role="status">Loading featured bikes…</p>
+        <noscript>
+          <p>Our featured bikes need JavaScript to load. <a href="catalog.html">Browse the catalog</a> or call us on <a href="tel:+493012345678">+49 30 1234 5678</a>.</p>
+        </noscript>
+      </div>
+    </section>
+
+    <section class="section visit" id="visit" aria-labelledby="visit-title">
+      <div class="container visit__inner">
+        <div class="visit__info">
+          <h2 id="visit-title">Visit the shop</h2>
+          <p>Drop in for a test ride, or call ahead to book a service slot.</p>
+          <address class="visit__address">
+            <strong>Spoke &amp; Chain Cycles</strong><br>
+            Werkstattstraße 12<br>
+            10115 Berlin
+          </address>
+          <table class="hours">
+            <caption>Opening hours</caption>
+            <tbody>
+              <tr><th scope="row">Monday</th><td>Closed</td></tr>
+              <tr><th scope="row">Tuesday–Friday</th><td>10:00–19:00</td></tr>
+              <tr><th scope="row">Saturday</th><td>10:00–16:00</td></tr>
+              <tr><th scope="row">Sunday</th><td>Closed</td></tr>
+            </tbody>
+          </table>
+          <p class="visit__actions">
+            <a class="btn btn--primary" href="tel:+493012345678">Call +49 30 1234 5678</a>
+          </p>
+        </div>
+        <div class="visit__map" role="img" aria-label="Map placeholder: Werkstattstraße 12, Berlin">
+          <span class="visit__pin" aria-hidden="true"></span>
+          <span class="visit__map-label" aria-hidden="true">Werkstattstraße 12</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div>
+          <h2>Spoke &amp; Chain Cycles</h2>
+          <address>
+            Werkstattstraße 12<br>
+            10115 Berlin
+          </address>
+        </div>
+        <div>
+          <h2>Hours</h2>
+          <p>Tue–Fri 10:00–19:00<br>Sat 10:00–16:00<br>Sun–Mon closed</p>
+        </div>
+        <div>
+          <h2>Contact</h2>
+          <p><a href="tel:+493012345678">+49 30 1234 5678</a><br>
+          <a href="mailto:hello@spokeandchain.example">hello@spokeandchain.example</a></p>
+        </div>
+      </div>
+      <p class="site-footer__small">Demo site. Spoke &amp; Chain Cycles is a fictional shop.</p>
+    </div>
+  </footer>
+
+  <script src="js/nav.js" defer></script>
+  <script src="js/catalog.js" defer></script>
+  <script src="js/detail.js" defer></script>
+</body>
+</html>

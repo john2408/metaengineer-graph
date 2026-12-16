@@ -1,0 +1,314 @@
+[
+  {
+    "id": "tarmac-sprint-105",
+    "name": "Tarmac Sprint 105",
+    "type": "road",
+    "price": 1649,
+    "image": "img/photos/road.jpg",
+    "specs": [
+      "Aluminium frame",
+      "Shimano 105, 12-speed",
+      "Hydraulic disc brakes"
+    ],
+    "inStock": true,
+    "featured": true,
+    "description": "A fast, dependable aluminium road bike for club runs and long summer weekends, with the shifting and braking of bikes twice the price.",
+    "details": {
+      "Frame": "Hydroformed 6061 aluminium",
+      "Fork": "Full carbon, flat-mount disc",
+      "Groupset": "Shimano 105 R7100, 2×12",
+      "Gearing": "50/34 chainset, 11–34 cassette",
+      "Brakes": "Shimano 105 hydraulic disc, 160 mm rotors",
+      "Wheels": "Alloy, tubeless-ready, 12 mm thru-axles",
+      "Tyres": "700×28c",
+      "Weight": "9.1 kg (size 56)",
+      "Sizes": "50, 52, 54, 56, 58, 61"
+    }
+  },
+  {
+    "id": "allez-classic",
+    "name": "Allez Classic",
+    "type": "road",
+    "price": 999,
+    "image": "img/photos/road.jpg",
+    "specs": [
+      "Aluminium frame",
+      "Shimano Claris, 8-speed",
+      "Rim brakes"
+    ],
+    "inStock": true,
+    "featured": false,
+    "description": "Our favourite first road bike: light, comfortable and simple to look after, with clearance for mudguards for winter miles.",
+    "details": {
+      "Frame": "6061 aluminium, mudguard mounts",
+      "Fork": "Carbon blades, alloy steerer",
+      "Groupset": "Shimano Claris R2000, 2×8",
+      "Gearing": "50/34 chainset, 11–32 cassette",
+      "Brakes": "Dual-pivot rim brakes",
+      "Wheels": "Alloy, 24/28 spokes",
+      "Tyres": "700×28c",
+      "Weight": "9.8 kg (size 54)",
+      "Sizes": "49, 52, 54, 56, 58"
+    }
+  },
+  {
+    "id": "aero-carbon-ultegra",
+    "name": "Aero Carbon Ultegra",
+    "type": "road",
+    "price": 3899,
+    "image": "img/photos/road.jpg",
+    "specs": [
+      "Carbon frame",
+      "Shimano Ultegra Di2",
+      "Tubeless-ready wheels"
+    ],
+    "inStock": false,
+    "featured": false,
+    "description": "Wind-cheating carbon race bike with electronic shifting. Built for fast group rides, crits and anyone chasing a personal best.",
+    "details": {
+      "Frame": "Aero carbon, internal cable routing",
+      "Fork": "Aero carbon, 12 mm thru-axle",
+      "Groupset": "Shimano Ultegra Di2 R8170, 2×12",
+      "Gearing": "52/36 chainset, 11–30 cassette",
+      "Brakes": "Ultegra hydraulic disc, 160/140 mm",
+      "Wheels": "45 mm carbon, tubeless-ready",
+      "Tyres": "700×28c tubeless",
+      "Weight": "7.6 kg (size 56)",
+      "Sizes": "51, 54, 56, 58"
+    }
+  },
+  {
+    "id": "trail-runner-29",
+    "name": "Trail Runner 29",
+    "type": "mountain",
+    "price": 1899,
+    "image": "img/photos/mountain.jpg",
+    "specs": [
+      "29\" wheels",
+      "120mm travel",
+      "12-speed"
+    ],
+    "inStock": true,
+    "featured": true,
+    "description": "A playful full-suspension trail bike that climbs efficiently and loves Brandenburg's rooty singletrack.",
+    "details": {
+      "Frame": "Aluminium, 120 mm rear travel",
+      "Fork": "RockShox 35 Gold, 130 mm",
+      "Drivetrain": "Shimano Deore, 1×12",
+      "Gearing": "30t chainring, 10–51 cassette",
+      "Brakes": "Shimano 4-piston hydraulic, 203/180 mm",
+      "Wheels": "29\", tubeless-ready, Boost",
+      "Tyres": "29×2.4\"",
+      "Weight": "14.6 kg (size M)",
+      "Sizes": "S, M, L, XL"
+    }
+  },
+  {
+    "id": "ridge-hardtail",
+    "name": "Ridge Hardtail",
+    "type": "mountain",
+    "price": 1099,
+    "image": "img/photos/mountain.jpg",
+    "specs": [
+      "27.5\" wheels",
+      "100mm fork",
+      "Dropper post"
+    ],
+    "inStock": true,
+    "featured": false,
+    "description": "A light, lively hardtail with a dropper post: the bike we recommend for learning to ride trails properly.",
+    "details": {
+      "Frame": "6061 aluminium hardtail",
+      "Fork": "RockShox Judy, 100 mm",
+      "Drivetrain": "Shimano Deore, 1×10",
+      "Gearing": "32t chainring, 11–46 cassette",
+      "Brakes": "Shimano MT200 hydraulic disc",
+      "Wheels": "27.5\", Boost",
+      "Tyres": "27.5×2.35\"",
+      "Weight": "13.2 kg (size M)",
+      "Sizes": "XS, S, M, L"
+    }
+  },
+  {
+    "id": "enduro-150",
+    "name": "Enduro 150",
+    "type": "mountain",
+    "price": 3299,
+    "image": "img/photos/mountain.jpg",
+    "specs": [
+      "29\" wheels",
+      "150mm travel",
+      "SRAM GX Eagle"
+    ],
+    "inStock": false,
+    "featured": false,
+    "description": "Long-travel, confident and tough. Built for steep descents, bike parks and Alpine holidays.",
+    "details": {
+      "Frame": "Aluminium, 150 mm rear travel",
+      "Fork": "Fox 36 Performance, 160 mm",
+      "Drivetrain": "SRAM GX Eagle, 1×12",
+      "Gearing": "32t chainring, 10–52 cassette",
+      "Brakes": "SRAM Code R 4-piston, 200 mm",
+      "Wheels": "29\", DT Swiss alloy",
+      "Tyres": "29×2.5\" front, 2.4\" rear",
+      "Weight": "15.8 kg (size L)",
+      "Sizes": "S, M, L, XL"
+    }
+  },
+  {
+    "id": "dirt-road-explorer",
+    "name": "Dirt Road Explorer",
+    "type": "gravel",
+    "price": 1749,
+    "image": "img/photos/gravel.jpg",
+    "specs": [
+      "45mm tyre clearance",
+      "GRX, 2x11-speed",
+      "Frame bag mounts"
+    ],
+    "inStock": true,
+    "featured": true,
+    "description": "Drop-bar adventure bike with room for wide tyres and every bag mount you need, from commute to bikepacking.",
+    "details": {
+      "Frame": "Aluminium, 3 bottle + bag mounts",
+      "Fork": "Carbon, anything-cage mounts",
+      "Groupset": "Shimano GRX 400, 2×11",
+      "Gearing": "46/30 chainset, 11–34 cassette",
+      "Brakes": "GRX hydraulic disc, 160 mm",
+      "Wheels": "700c alloy, tubeless-ready",
+      "Tyres": "700×45c tan-wall",
+      "Weight": "10.4 kg (size 56)",
+      "Sizes": "50, 53, 56, 58, 61"
+    }
+  },
+  {
+    "id": "gravel-one-x",
+    "name": "Gravel One X",
+    "type": "gravel",
+    "price": 2399,
+    "image": "img/photos/gravel.jpg",
+    "specs": [
+      "Carbon fork",
+      "SRAM Rival 1x12",
+      "Tubeless 700x40c"
+    ],
+    "inStock": true,
+    "featured": false,
+    "description": "A light, simple 1× gravel bike with a carbon fork. Quick on tarmac, sure-footed on forest roads.",
+    "details": {
+      "Frame": "Aluminium, internal routing",
+      "Fork": "Full carbon",
+      "Groupset": "SRAM Rival XPLR AXS, 1×12",
+      "Gearing": "40t chainring, 10–44 cassette",
+      "Brakes": "SRAM Rival hydraulic disc, 160 mm",
+      "Wheels": "700c alloy, tubeless",
+      "Tyres": "700×40c tubeless",
+      "Weight": "9.4 kg (size 56)",
+      "Sizes": "52, 54, 56, 58"
+    }
+  },
+  {
+    "id": "canal-commuter",
+    "name": "Canal Commuter",
+    "type": "city",
+    "price": 749,
+    "image": "img/photos/city.jpg",
+    "specs": [
+      "Hub gear, 7-speed",
+      "Rear rack + mudguards",
+      "Dynamo lights"
+    ],
+    "inStock": true,
+    "featured": false,
+    "description": "A low-maintenance city bike with everything fitted: hub gears, dynamo lights, rack and mudguards. Ride it in your work clothes.",
+    "details": {
+      "Frame": "Aluminium, upright geometry",
+      "Fork": "Steel",
+      "Gears": "Shimano Nexus 7-speed hub",
+      "Brakes": "Roller brakes front and rear",
+      "Lights": "Hub dynamo, LED front and rear",
+      "Extras": "Rear rack, full mudguards, chain guard, kickstand",
+      "Tyres": "700×40c puncture-resistant",
+      "Weight": "16.9 kg",
+      "Sizes": "S, M, L"
+    }
+  },
+  {
+    "id": "cargo-lite",
+    "name": "Cargo Lite",
+    "type": "city",
+    "price": 1299,
+    "image": "img/photos/city.jpg",
+    "specs": [
+      "Front + rear racks",
+      "Belt drive, 8-speed hub",
+      "Kickstand"
+    ],
+    "inStock": false,
+    "featured": false,
+    "description": "A compact load-carrier for the weekly shop or the school run. Belt drive keeps it clean and quiet.",
+    "details": {
+      "Frame": "Aluminium, long-tail rear",
+      "Fork": "Steel, front rack mount",
+      "Gears": "Shimano Nexus 8-speed hub, Gates belt drive",
+      "Brakes": "Hydraulic disc, 180 mm",
+      "Capacity": "Rear rack 60 kg, front rack 15 kg",
+      "Extras": "Racks, mudguards, double kickstand",
+      "Tyres": "26×2.15\"",
+      "Weight": "21.5 kg",
+      "Sizes": "One size (165–195 cm)"
+    }
+  },
+  {
+    "id": "volt-city-500",
+    "name": "Volt City 500",
+    "type": "ebike",
+    "price": 2799,
+    "image": "img/photos/ebike.jpg",
+    "specs": [
+      "500Wh battery, ~90km",
+      "Mid-drive motor",
+      "Integrated lights"
+    ],
+    "inStock": true,
+    "featured": false,
+    "description": "A refined everyday e-bike: smooth mid-drive assistance, a 500 Wh battery and integrated lights for year-round commuting.",
+    "details": {
+      "Motor": "Mid-drive, 65 Nm, 25 km/h assist",
+      "Battery": "500 Wh, removable, integrated",
+      "Range": "Up to 90 km (eco mode)",
+      "Charging": "About 4.5 h to full",
+      "Gears": "Shimano Deore, 1×10",
+      "Brakes": "Shimano hydraulic disc, 180 mm",
+      "Extras": "Rear rack, mudguards, integrated lights",
+      "Weight": "23.4 kg",
+      "Sizes": "S, M, L, XL"
+    }
+  },
+  {
+    "id": "volt-trail-625",
+    "name": "Volt Trail 625",
+    "type": "ebike",
+    "price": 4499,
+    "image": "img/photos/ebike.jpg",
+    "specs": [
+      "625Wh battery",
+      "140mm travel",
+      "85Nm mid-drive"
+    ],
+    "inStock": false,
+    "featured": false,
+    "description": "Electric trail bike with a powerful 85 Nm motor and 140 mm travel. Ride more descents and fewer pushes.",
+    "details": {
+      "Motor": "Mid-drive, 85 Nm, 25 km/h assist",
+      "Battery": "625 Wh, integrated",
+      "Range": "Up to 110 km (eco mode)",
+      "Suspension": "150 mm fork, 140 mm rear",
+      "Drivetrain": "Shimano Deore XT, 1×12",
+      "Brakes": "4-piston hydraulic, 203 mm",
+      "Tyres": "29×2.5\"",
+      "Weight": "24.8 kg (size M)",
+      "Sizes": "S, M, L, XL"
+    }
+  }
+]

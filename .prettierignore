@@ -1,0 +1,27 @@
+node_modules
+dist
+package-lock.json
+LICENSE
+NOTICE
+TRADEMARK.md
+SPEC.md
+.superpowers
+
+# Approved design reference assets
+design/mockups/*.html
+
+# Restored workflows kept unchanged for the 1.0 release
+.github/workflows/docs.yml
+.github/workflows/release.yml
+
+# Preserve the saved demo plan as recorded
+examples/bike-shop/PLAN.md
+
+# Preserve the bundled demo site as shipped
+examples/bike-shop/site/
+
+# Astro-generated types and content modules
+website/.astro/
+
+# Preserve real harness captures byte-for-byte (and JSONL variants).
+test/fixtures/harness-outputs/

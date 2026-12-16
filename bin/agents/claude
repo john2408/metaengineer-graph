@@ -1,0 +1,31 @@
+#!/bin/sh
+# MetaEngineer Graph session wrapper for `claude`. It starts the real CLI with
+# this session's graph rule appended to the system prompt, so every request
+# is handled through the graph. A plain start (`claude`, no arguments) also
+# gets the session's first message, once. One-off runs (-p/--print) and
+# management subcommands run untouched.
+case $0 in */*) mg_here=${0%/*} ;; *) mg_here=. ;; esac
+. "$mg_here/.mg-agent-lib.sh"
+real=$(mg_find_real claude) || {
+  echo "claude: command not found" >&2
+  exit 127
+}
+if [ -z "${MG_SESSION_RULE:-}" ]; then
+  exec "$real" "$@"
+fi
+for arg in "$@"; do
+  case $arg in
+    --) break ;;
+    -p | --print) exec "$real" "$@" ;;
+  esac
+done
+case ${1:-} in
+  mcp | config | doctor | update | install | setup-token | plugin | \
+    migrate-installer | api-key | login | logout | agents)
+    exec "$real" "$@"
+    ;;
+esac
+if [ "$#" -eq 0 ] && prompt=$(mg_claim_prompt); then
+  exec "$real" --append-system-prompt "$MG_SESSION_RULE" "$(mg_as_prompt "$prompt")"
+fi
+exec "$real" --append-system-prompt "$MG_SESSION_RULE" "$@"

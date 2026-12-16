@@ -1,0 +1,7 @@
+{
+  "title": "Feature",
+  "description": "Approve a plan, implement, review, approve and merge.",
+  "worktree": true,
+  "branchPrefix": "feat/",
+  "prompt": "Build {{title}} on {{branch}} in {{worktree}}. Product: {{product}}. Graph: {{graph}}. Read {{product}}/AGENTS.md and {{product}}/skills/graph-run/SKILL.md. Follow and evolve the graph with mg, get the plan approved, delegate independent review, and wait for human approval before merging."
+}

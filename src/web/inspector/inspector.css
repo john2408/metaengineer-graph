@@ -1,0 +1,463 @@
+.inspector {
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.inspector-label,
+.status-line,
+.card-heading,
+.gate-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.inspector-label {
+  margin-bottom: 12px;
+}
+.inspector-label .eyebrow {
+  font-size: 10px;
+  letter-spacing: 1.3px;
+}
+.inspector code {
+  font: 10px var(--font-mono);
+  color: var(--muted);
+}
+.inspector h2 {
+  font-size: 26px;
+  line-height: 1.25;
+  letter-spacing: -0.8px;
+  margin: 0 0 12px;
+}
+.node-description {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.65;
+  margin-bottom: 18px;
+}
+.status-line {
+  margin: 18px 0 22px;
+}
+.status-line time {
+  font-size: 10px;
+  color: var(--muted);
+}
+.status-line .status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  border: 0;
+  padding: 3px 8px;
+}
+.status-line .status-dot {
+  margin: 0;
+  width: 6px;
+  height: 6px;
+}
+.info-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 16px;
+  margin: 14px 0 0;
+}
+.inspector h3 {
+  font-size: 12px;
+  margin: 0 0 12px;
+}
+.info-card h4 {
+  font-size: 11px;
+  margin: 16px 0 8px;
+}
+.card-heading {
+  margin-bottom: 12px;
+}
+.card-heading h3 {
+  margin: 0;
+}
+.card-heading code {
+  font-size: 9px;
+}
+.assignment {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.assignment strong {
+  font-size: 12px;
+}
+.assignment small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+.session-chip {
+  margin-left: auto;
+  font-size: 9px;
+  border-radius: 12px;
+  padding: 3px 8px;
+  color: var(--accent-ink);
+  background: var(--hover);
+}
+.assignment-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  margin: 16px 0 12px;
+  gap: 12px;
+}
+.assignment-fields > div {
+  display: block;
+  border: 0;
+  padding: 0;
+}
+.assignment-fields dt {
+  font-size: 10px;
+  margin-bottom: 4px;
+}
+.assignment-fields dd {
+  font-size: 11px;
+  margin: 0;
+  text-align: left;
+  max-width: none;
+  text-transform: capitalize;
+}
+.session-link {
+  border: 0;
+  border-top: 1px solid var(--line);
+  padding: 10px 0 0;
+  min-height: 26px;
+  margin-top: 4px;
+  width: 100%;
+  justify-content: space-between;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent;
+  font-size: 11px;
+  color: var(--accent-ink);
+}
+.needs-you {
+  background: color-mix(in srgb, var(--graph-waiting-fill) 85%, var(--surface));
+  border-color: color-mix(
+    in srgb,
+    var(--graph-waiting-stroke) 35%,
+    var(--line)
+  );
+}
+.gate-heading {
+  justify-content: flex-start;
+  color: var(--status-waiting_human-text);
+  font-size: 11px;
+  gap: 7px;
+}
+.gate-heading code {
+  margin-left: auto;
+  font-size: 9px;
+  color: inherit;
+}
+.needs-you h3 {
+  font-size: 15px;
+  margin: 12px 0 6px;
+}
+.needs-you > p,
+.gate-details > p {
+  font-size: 11px;
+  color: var(--muted);
+  margin-bottom: 10px;
+}
+.terminal-needs-you {
+  flex: 0 1 auto;
+  min-height: 52px;
+  max-height: 45%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  margin: 8px 8px 0;
+  padding: 8px;
+  border-radius: 12px;
+  color: var(--text);
+}
+.terminal-gate-row {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.terminal-gate-title {
+  flex: 1;
+  min-width: 0;
+}
+.terminal-gate-title strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.terminal-gate-title .gate-heading {
+  gap: 4px;
+  white-space: nowrap;
+  font-size: 9px;
+}
+.terminal-gate-title code {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 9px var(--font-mono);
+}
+.terminal-gate-row button,
+.terminal-gate-row .decision-buttons button {
+  min-height: 30px;
+  padding: 4px 6px;
+  font-size: 10px;
+  gap: 4px;
+  box-shadow: none;
+  flex: none;
+}
+.terminal-gate-row .decision-buttons {
+  margin: 0;
+  gap: 4px;
+}
+.terminal-gate-navigation {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  font-size: 9px;
+}
+.terminal-gate-navigation button {
+  padding: 4px 2px;
+}
+.terminal-gate-details {
+  min-height: 0;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+/* The comment box stays visible below the scrolling evidence. */
+.terminal-needs-you .gate-comment {
+  flex: none;
+  padding-top: 8px;
+}
+.terminal-decision-confirmation {
+  flex: none;
+  margin: 8px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface-raised);
+  color: var(--status-done-text);
+  font-size: 11px;
+}
+.needs-you input {
+  font-size: 11px;
+  min-height: 32px;
+  margin-top: 14px;
+}
+.decision-buttons {
+  display: flex;
+  gap: 8px;
+  margin-top: 9px;
+}
+.decision-buttons button {
+  flex: 1;
+  font-size: 11px;
+  min-height: 35px;
+  padding: 8px;
+  box-shadow: none;
+}
+.decision-buttons .approve {
+  color: var(--surface);
+  background: var(--text);
+  border-color: var(--text);
+}
+.decision-buttons .approve:hover {
+  background: var(--muted);
+}
+.evidence-list {
+  list-style: none;
+  padding: 0;
+  margin: 4px 0 0;
+}
+.evidence-list > li {
+  display: flex;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+}
+.evidence-list > li:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+.evidence-list > li > div {
+  min-width: 0;
+}
+.evidence-list p {
+  margin: 0;
+  font-size: 12px;
+}
+.evidence-list small {
+  display: block;
+  font-size: 10px;
+  color: var(--muted);
+  margin-top: 5px;
+}
+.evidence-list a,
+.evidence-path {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  display: block;
+  margin-top: 4px;
+}
+.evidence-list a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.evidence-result {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--muted);
+}
+.evidence-result.passed {
+  color: var(--status-done-text);
+}
+.evidence-result.failed {
+  color: var(--status-failed-text);
+}
+.evidence-empty {
+  font-size: 11px;
+  margin: 0;
+}
+.history {
+  margin-top: 22px;
+}
+.node-history {
+  list-style: none;
+  margin: 16px 0 0 4px;
+  padding: 0;
+}
+.node-history li {
+  position: relative;
+  padding: 0 0 18px 17px;
+  margin: 0;
+  border-left: 1px solid var(--line);
+  border-bottom: 0;
+}
+.node-history li::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  position: absolute;
+  left: -3.5px;
+  top: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  outline: 3px solid var(--glass);
+}
+.node-history li:last-child {
+  padding-bottom: 0;
+  border-left-color: transparent;
+}
+.node-history p {
+  font-size: 11px;
+  margin: 0 0 5px;
+}
+.node-history small {
+  font-size: 9px;
+  color: var(--muted);
+}
+.last-note {
+  margin: 16px 0;
+  font-size: 12px;
+}
+.last-note p {
+  margin: 0;
+  color: var(--muted);
+}
+.sync-note {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10px;
+  color: var(--muted);
+  margin: 22px 0 0;
+}
+.graph-summary {
+  margin: 0;
+}
+.graph-summary > div {
+  padding: 7px 0;
+  font-size: 11px;
+}
+.graph-summary > div:last-child {
+  border-bottom: 0;
+}
+@media (max-width: 1200px) {
+  .inspector {
+    padding: 20px;
+  }
+}
+
+.note-markdown {
+  font-size: 12px;
+  line-height: 1.45;
+  min-width: 0;
+}
+.note-markdown > :first-child {
+  margin-top: 0;
+}
+.note-markdown > :last-child {
+  margin-bottom: 0;
+}
+.note-markdown p,
+.note-markdown ul,
+.note-markdown ol {
+  margin: 0 0 6px;
+}
+.note-markdown ul,
+.note-markdown ol {
+  padding-left: 18px;
+}
+.note-markdown h1,
+.note-markdown h2,
+.note-markdown h3,
+.note-markdown h4 {
+  font-size: 12px;
+  margin: 8px 0 4px;
+}
+.note-markdown table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0 0 6px;
+}
+.note-markdown th,
+.note-markdown td {
+  border: 1px solid var(--line);
+  padding: 4px 6px;
+  text-align: left;
+  vertical-align: top;
+}
+.note-markdown th {
+  color: var(--muted);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.note-markdown blockquote {
+  margin: 0 0 6px;
+  padding-left: 8px;
+  border-left: 2px solid var(--line);
+  color: var(--muted);
+}
+.note-markdown code {
+  font-size: 11px;
+}
+.evidence-list .note-markdown a {
+  display: inline;
+  margin: 0;
+  font-size: inherit;
+}

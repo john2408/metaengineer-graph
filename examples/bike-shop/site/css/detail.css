@@ -1,0 +1,177 @@
+/* Bike detail dialog (js/detail.js) */
+
+html:has(.bike-dialog[open]) { overflow: hidden; }
+
+.bike-dialog {
+  width: min(100% - 2 * var(--gutter), 1000px);
+  max-height: min(100dvh - 2 * var(--s-6), 760px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: calc(var(--radius) + 4px);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 30px 80px rgb(0 0 0 / 0.35);
+  overflow: hidden;
+}
+.bike-dialog::backdrop {
+  background: rgb(14 15 16 / 0.6);
+  backdrop-filter: blur(3px);
+}
+.bike-dialog[open] { animation: bike-dialog-in 180ms ease-out; }
+/* Motion only, no opacity: if the animation is paused or skipped (background
+   tab, headless, reduced motion) the dialog is still fully visible. */
+@keyframes bike-dialog-in {
+  from { transform: translateY(12px) scale(0.98); }
+}
+
+.bike-dialog__inner {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.1fr 1fr;
+  max-height: inherit;
+}
+
+.bike-dialog__close {
+  position: absolute;
+  top: var(--s-3);
+  right: var(--s-3);
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+}
+.bike-dialog__close svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+.bike-dialog__close:hover { border-color: var(--accent); color: var(--accent); }
+
+.bike-dialog__media {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  background: #EFE9E0; /* matches the photo backdrop in both modes */
+}
+.bike-dialog__media img {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+.bike-dialog__media figcaption {
+  padding: var(--s-2) var(--s-5) var(--s-4);
+  font-size: 0.8125rem;
+  color: #5E636A; /* on the fixed light backdrop */
+}
+
+.bike-dialog__body {
+  overflow-y: auto;
+  padding: var(--s-6) var(--s-6) var(--s-6);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-4);
+}
+.bike-dialog__tag {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--forest);
+}
+.bike-dialog__title {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2rem);
+  margin-top: calc(var(--s-3) * -1);
+  padding-right: var(--s-7); /* clear the close button */
+}
+.bike-dialog__buy {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.bike-dialog__price {
+  font-size: 1.75rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+.bike-dialog__desc { color: var(--muted); }
+
+.bike-dialog__highlights {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.bike-dialog__highlights li {
+  padding: var(--s-1) var(--s-3);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--forest) 12%, transparent);
+  color: var(--text);
+  font-size: var(--fs-small);
+  font-weight: 600;
+}
+
+.bike-dialog__subhead {
+  font-size: 1rem;
+  margin-top: var(--s-2);
+}
+.spec-table {
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.spec-table__row {
+  display: grid;
+  grid-template-columns: minmax(7rem, 35%) 1fr;
+  gap: var(--s-3);
+  padding: var(--s-2) 0;
+  border-bottom: 1px solid var(--line);
+  font-size: var(--fs-small);
+}
+.spec-table dt { color: var(--muted); font-weight: 600; }
+.spec-table dd { margin: 0; }
+
+.bike-dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+}
+.bike-dialog__note {
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
+
+/* Mobile: full-screen sheet, photo on top, everything scrolls together. */
+@media (max-width: 719.98px) {
+  .bike-dialog {
+    width: 100%;
+    max-width: 100%;
+    height: 100dvh;
+    max-height: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+  .bike-dialog__inner {
+    grid-template-columns: 1fr;
+    max-height: none;
+  }
+  .bike-dialog__body {
+    overflow: visible;
+    padding: var(--s-5) var(--gutter) var(--s-7);
+  }
+  .bike-dialog__actions .btn { flex: 1 1 100%; }
+}

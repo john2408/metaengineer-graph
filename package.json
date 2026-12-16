@@ -1,0 +1,51 @@
+{
+  "name": "metaengineer-graph",
+  "version": "1.2.0",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0 <21"
+  },
+  "bin": {
+    "mg": "bin/mg"
+  },
+  "scripts": {
+    "dev": "tsx src/server/index.ts --dev",
+    "build": "tsc -p tsconfig.build.json && vite build",
+    "prestart": "npm run build",
+    "start": "node dist/server/index.js",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --check .",
+    "test": "vitest run",
+    "postinstall": "node scripts/prepare-pty.mjs"
+  },
+  "dependencies": {
+    "@dagrejs/dagre": "^3.1.3",
+    "@xterm/addon-fit": "^0.10.0",
+    "@xterm/xterm": "^5.5.0",
+    "dompurify": "^3.5.1",
+    "marked": "^18.1.3",
+    "node-pty": "^1.1.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^20.19.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@types/ws": "^8.18.1",
+    "@vitejs/plugin-react": "^5.1.0",
+    "eslint": "^9.39.0",
+    "jsdom": "^29.1.1",
+    "prettier": "^3.6.2",
+    "tsx": "^4.20.6",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vite": "^7.3.0",
+    "vitest": "^4.1.12"
+  }
+}

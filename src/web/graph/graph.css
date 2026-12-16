@@ -1,0 +1,264 @@
+/* 8. Graph rendering — geometry and semantic colors stay unchanged. */
+.graph-host {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+.graph-svg {
+  display: block;
+  overflow: visible;
+}
+.graph-node {
+  cursor: pointer;
+  --node-fill: var(--graph-fill);
+  --node-stroke: var(--graph-stroke);
+}
+.graph-node.human {
+  --node-fill: var(--graph-human-fill);
+  --node-stroke: var(--graph-human-stroke);
+}
+.graph-node.status-running {
+  --node-fill: var(--graph-running-fill);
+  --node-stroke: var(--graph-running-stroke);
+}
+.graph-node.status-waiting_human {
+  --node-fill: var(--graph-waiting-fill);
+  --node-stroke: var(--graph-waiting-stroke);
+}
+.graph-node.status-done {
+  --node-fill: var(--graph-done-fill);
+  --node-stroke: var(--graph-done-stroke);
+}
+.graph-node.status-failed {
+  --node-fill: var(--graph-failed-fill);
+  --node-stroke: var(--graph-failed-stroke);
+}
+.node-shape {
+  fill: var(--node-fill);
+  stroke: var(--node-stroke);
+  stroke-width: 1.4;
+}
+.status-waiting_human .node-shape {
+  stroke-width: 2.4;
+}
+.status-skipped .node-shape {
+  opacity: 0.5;
+}
+.status-skipped .node-shape {
+  stroke-dasharray: 6 4;
+}
+.graph-node.selected .node-shape,
+.graph-node:hover .node-shape {
+  filter: drop-shadow(0 0 4px var(--node-stroke));
+  stroke-width: 2.4;
+}
+.node-id {
+  fill: var(--muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.node-owner {
+  font-size: 11px;
+  font-weight: 600;
+  fill: var(--harness-text);
+}
+.node-label {
+  fill: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.harness-claude {
+  --harness: var(--harness-claude);
+  --harness-text: var(--harness-claude-text);
+}
+.harness-codex {
+  --harness: var(--harness-codex);
+  --harness-text: var(--harness-codex-text);
+}
+.harness-opencode {
+  --harness: var(--harness-opencode);
+  --harness-text: var(--harness-opencode-text);
+}
+.harness-other {
+  --harness: var(--harness-other);
+  --harness-text: var(--harness-other-text);
+}
+.graph-edge > path {
+  fill: none;
+  stroke: var(--graph-stroke);
+  stroke-width: 1.4;
+  opacity: 0.7;
+}
+.graph-edge.dotted > path {
+  stroke-dasharray: 4 5;
+}
+.graph-edge.thick > path {
+  stroke-width: 3;
+}
+.graph-edge.hot > path {
+  stroke: var(--graph-hot);
+  stroke-width: 2.6;
+  opacity: 1;
+}
+/* Fade geometry while keeping labels legible during hover / selection. */
+.graph-node.dimmed .node-shape,
+.graph-node.dimmed .session-ring,
+.graph-edge.dimmed > path {
+  opacity: 0.35;
+}
+.edge-label rect {
+  fill: var(--surface);
+  stroke: var(--line);
+}
+.edge-label text {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.graph-subgraph rect {
+  fill: none;
+  stroke: var(--graph-stroke);
+  stroke-dasharray: 6 5;
+}
+.graph-subgraph text {
+  fill: var(--muted);
+  font-size: var(--text-sm);
+}
+.session-ring {
+  fill: none;
+  stroke: var(--graph-hot);
+  stroke-width: 3;
+  opacity: 0.35;
+  animation: session-pulse 1.8s ease-in-out infinite;
+}
+.session-ring.waiting {
+  stroke: var(--graph-waiting-stroke);
+}
+@keyframes session-pulse {
+  50% {
+    opacity: 0.12;
+    stroke-width: 8;
+  }
+}
+.agent-marker {
+  pointer-events: none;
+}
+.agent-marker circle {
+  fill: var(--harness);
+  stroke: var(--surface);
+  stroke-width: 2;
+}
+.agent-marker text {
+  fill: var(--marker-text);
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* Compact Studio cards: semantic colors live in chips and gate shapes. */
+.graph-node.agent .node-shape {
+  fill: var(--graph-fill);
+  stroke: var(--line);
+  filter: drop-shadow(0 3px 4px var(--shadow-color));
+}
+.graph-node.selected .node-shape,
+.graph-node:hover .node-shape {
+  stroke: var(--accent);
+  stroke-width: 2;
+}
+.graph-node.status-failed .node-shape {
+  stroke: var(--graph-failed-stroke);
+}
+.node-id {
+  font-size: 9px;
+}
+.node-owner {
+  font-size: 10px;
+}
+.node-label {
+  font-size: 13px;
+  font-weight: 650;
+}
+.node-avatar circle {
+  fill: color-mix(in srgb, var(--harness) 13%, var(--graph-fill));
+}
+.node-avatar text {
+  fill: var(--harness-text);
+  font-size: 12px;
+  font-weight: 750;
+}
+.node-status rect {
+  fill: var(--status-pending-bg);
+}
+.node-status text {
+  fill: var(--status-pending-text);
+  font-size: 10px;
+  font-weight: 600;
+}
+.status-running .node-status rect {
+  fill: var(--graph-running-fill);
+}
+.status-running .node-status text {
+  fill: var(--status-running-text);
+}
+.status-done .node-status rect {
+  fill: var(--graph-done-fill);
+}
+.status-done .node-status text {
+  fill: var(--status-done-text);
+}
+.status-waiting_human .node-status rect {
+  fill: var(--graph-waiting-fill);
+}
+.status-waiting_human .node-status text {
+  fill: var(--status-waiting_human-text);
+}
+.status-failed .node-status rect {
+  fill: var(--graph-failed-fill);
+}
+.status-failed .node-status text {
+  fill: var(--status-failed-text);
+}
+.status-skipped .node-status rect {
+  fill: var(--status-skipped-bg);
+}
+.status-skipped .node-status text {
+  fill: var(--status-skipped-text);
+}
+.graph-edge.loop > path {
+  stroke-dasharray: 4 5;
+}
+.graph-phase text {
+  fill: var(--muted);
+  font-size: 10px;
+  letter-spacing: 1.4px;
+  font-weight: 700;
+}
+.graph-phase line {
+  stroke: var(--line);
+  stroke-dasharray: 3 5;
+}
+.graph-annotations text {
+  fill: var(--accent-ink);
+  font-size: 10px;
+  font-weight: 600;
+}
+.graph-annotations .annotation-detail {
+  fill: var(--muted);
+  font-size: 9px;
+  font-weight: 400;
+}
+.graph-annotations .annotation-waiting text {
+  fill: var(--status-waiting_human-text);
+}
+
+.graph-node:focus-visible .node-shape {
+  stroke: var(--focus);
+  stroke-width: 3;
+  filter: drop-shadow(0 0 3px var(--focus));
+}
+
+.graph-annotations {
+  pointer-events: none;
+}

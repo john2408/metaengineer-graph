@@ -1,0 +1,624 @@
+#!/usr/bin/env node
+// Standalone ESM: workers must keep enforcing their deadline after the app exits.
+import fs from 'node:fs';
+import { dirname, isAbsolute, join, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { execFile, execFileSync, spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+const MAX_LOG = 1024 * 1024,
+  MAX_RESULT = 256 * 1024;
+let spec,
+  logFd,
+  holder,
+  deadline,
+  stopping,
+  identity,
+  monitor,
+  sampling,
+  stopFinished;
+let escapedGone = true,
+  started = false;
+let holderGone = false,
+  holderReady = false,
+  cancelledBeforeStart = false,
+  harnessDone = false;
+let killed = false;
+const warnings = new Set();
+let code = null,
+  signal = null,
+  reason = 'done',
+  commit = null,
+  commitError,
+  resultError;
+let holderExited = Promise.resolve(),
+  pipesClosed = Promise.resolve();
+function warn(error) {
+  warnings.add(error instanceof Error ? error.message : String(error));
+}
+function noSymlinks(path) {
+  if (typeof path !== 'string' || !isAbsolute(path) || resolve(path) !== path)
+    throw new Error('Expected an absolute normalized path');
+  let current = sep;
+  for (const part of path.split(sep).filter(Boolean)) {
+    current = join(current, part);
+    try {
+      if (fs.lstatSync(current).isSymbolicLink())
+        throw new Error(`Symlink refused: ${current}`);
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  return path;
+}
+function readRegular(path, cap) {
+  noSymlinks(path);
+  const stat = fs.lstatSync(path);
+  if (!stat.isFile() || stat.size > cap)
+    throw new Error('Expected a regular file within size limit');
+  const fd = fs.openSync(path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
+  try {
+    const buffer = Buffer.alloc(cap + 1);
+    const size = fs.readSync(fd, buffer, 0, cap + 1, 0);
+    if (size > cap) throw new Error('File exceeds size limit');
+    return buffer.subarray(0, size).toString('utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+function atomic(path, value) {
+  noSymlinks(path);
+  const temp = join(dirname(path), `.tmp-${randomUUID()}`);
+  try {
+    fs.writeFileSync(temp, `${JSON.stringify(value)}\n`, {
+      flag: 'wx',
+      mode: 0o600,
+    });
+    fs.renameSync(temp, path);
+  } finally {
+    fs.rmSync(temp, { force: true });
+  }
+}
+function startTime(pid) {
+  try {
+    return execFileSync('ps', ['-o', 'lstart=', '-p', String(pid)], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 1000,
+    })
+      .trim()
+      .split(/\s+/)
+      .join(' ');
+  } catch (error) {
+    warn(error);
+    return '';
+  }
+}
+function validate(path) {
+  noSymlinks(path);
+  const value = JSON.parse(readRegular(path, 1024 * 1024));
+  if (
+    !/^w-[0-9a-f]{8}$/.test(value.id) ||
+    !/^[0-9a-f]+$/.test(value.launchToken)
+  )
+    throw new Error('Invalid worker identity');
+  if (
+    !Array.isArray(value.argv) ||
+    !value.argv.length ||
+    value.argv.some((s) => typeof s !== 'string' || s.includes('\0')) ||
+    !value.argv[0]
+  )
+    throw new Error('Invalid argv');
+  if (
+    !['classify', 'implement', 'review'].includes(value.kind) ||
+    value.readOnly !== (value.kind === 'review')
+  )
+    throw new Error('Invalid work kind');
+  if (
+    ![value.deadlineMs, value.graceMs].every(
+      (n) => Number.isFinite(n) && n > 0 && n <= 2 ** 31 - 1,
+    )
+  )
+    throw new Error('Invalid worker time limit');
+  noSymlinks(value.cwd);
+  if (!fs.statSync(value.cwd).isDirectory()) throw new Error('Invalid cwd');
+  // Invariant 8: the launcher's fixed names are the only writable artifacts.
+  for (const [key, ext] of [
+    ['logPath', 'log'],
+    ['pidPath', 'pid'],
+    ['exitPath', 'exit.json'],
+    ['resultPath', 'result.json'],
+    ['lastMessagePath', 'last.md'],
+  ]) {
+    if (key === 'lastMessagePath' && value[key] === undefined) continue;
+    if (value[key] !== join(dirname(path), `${value.id}.${ext}`))
+      throw new Error(`Invalid ${key}`);
+    noSymlinks(value[key]);
+  }
+  if (path !== join(dirname(path), `${value.id}.launch.json`))
+    throw new Error('Invalid spec path');
+  return value;
+}
+function recordError(error) {
+  commitError ??= error instanceof Error ? error.message : String(error);
+}
+// Standalone ESM mirrors work.ts's fresh per-pid signal verification. The only
+// exception is aborting our own unreaped wait-go child BEFORE any command starts.
+function verifiedSignal(member, pgid, sig, escaped = false) {
+  if (!member?.startTime || (!escaped && member.pid !== pgid)) return false;
+  try {
+    const [pid, group, state, ...time] = execFileSync(
+      'ps',
+      ['-o', 'pid=,pgid=,stat=,lstart=', '-p', String(member.pid)],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 1000 },
+    )
+      .trim()
+      .split(/\s+/);
+    if (
+      Number(pid) !== member.pid ||
+      Number(group) !== pgid ||
+      !state ||
+      state.startsWith('Z') ||
+      time.join(' ') !== member.startTime
+    )
+      return false;
+    process.kill(-pgid, sig);
+    return true;
+  } catch (error) {
+    if (error.code !== 'ESRCH') warn(error);
+    return false;
+  }
+}
+function groupSignal(sig) {
+  if (!holder?.pid || holderGone) return false;
+  const sent = verifiedSignal(identity.holder, holder.pid, sig);
+  if (sent && sig === 'SIGKILL') killed = true;
+  return sent;
+}
+// Mirrors core/processes.ts's ppid walk and work.ts's identity/escaped-group
+// parsing. Sample while parents are alive: after reparenting, history is vital.
+// Residual risk: a process that leaves the harness's group AND whose parent exits
+// within one sampling interval is not tracked; OS-level containment is the harness sandbox's job.
+function processTable(timeout = 1000) {
+  return new Promise((done) => {
+    execFile(
+      'ps',
+      ['-A', '-o', 'pid=,ppid=,pgid=,stat=,lstart='],
+      { encoding: 'utf8', timeout, maxBuffer: 8 * 1024 * 1024 },
+      (error, output) => {
+        if (error) {
+          warn(error);
+          return done(null);
+        }
+        const rows = new Map();
+        for (const line of output.split('\n')) {
+          const [pid, ppid, pgid, stat, ...time] = line.trim().split(/\s+/);
+          if (Number(pid) > 0 && stat && !stat.startsWith('Z'))
+            rows.set(Number(pid), {
+              pid: Number(pid),
+              ppid: Number(ppid),
+              pgid: Number(pgid),
+              startTime: time.join(' '),
+            });
+        }
+        // As in work.ts, absence requires a successful listing including us.
+        done(rows.has(process.pid) ? rows : null);
+      },
+    ).stdin?.end();
+  }).catch((error) => {
+    warn(error);
+    return null;
+  });
+}
+function matches(member, rows, pgid) {
+  const current = rows?.get(member.pid);
+  return (
+    !!member.startTime &&
+    current?.startTime === member.startTime &&
+    current.pgid === pgid
+  );
+}
+async function sampleEscaped() {
+  if (sampling) return sampling;
+  sampling = (async () => {
+    const rows = await processTable();
+    const root = identity.holder;
+    if (!rows || !root || !matches(root, rows, root.pgid)) return rows;
+    const children = new Map();
+    for (const row of rows.values())
+      children.set(row.ppid, [...(children.get(row.ppid) ?? []), row]);
+    const seen = new Set([root.pid]),
+      queue = [root.pid];
+    const groups = new Map(
+      (identity.escapedGroups ?? []).map((g) => [
+        g.pgid,
+        { pgid: g.pgid, members: [...g.members] },
+      ]),
+    );
+    while (queue.length)
+      for (const row of children.get(queue.shift()) ?? []) {
+        if (seen.has(row.pid)) continue;
+        seen.add(row.pid);
+        queue.push(row.pid);
+        if (row.pgid === root.pgid || !row.startTime) continue;
+        if (!groups.has(row.pgid)) {
+          if (groups.size >= 64) {
+            identity.escapedGroups = [...groups.values()];
+            identity.escapedTrackingError =
+              'Escaped group tracking limit exceeded';
+            atomic(spec.pidPath, identity);
+            throw new Error(identity.escapedTrackingError);
+          }
+          groups.set(row.pgid, { pgid: row.pgid, members: [] });
+        }
+        const members = groups.get(row.pgid).members;
+        if (
+          !members.some(
+            (m) => m.pid === row.pid && m.startTime === row.startTime,
+          )
+        ) {
+          members.push({ pid: row.pid, startTime: row.startTime });
+        }
+      }
+    const escaped = [...groups.values()];
+    if (
+      JSON.stringify(escaped) !== JSON.stringify(identity.escapedGroups ?? [])
+    ) {
+      identity.escapedGroups = escaped;
+      atomic(spec.pidPath, identity);
+    }
+    return rows;
+  })();
+  try {
+    return await sampling;
+  } finally {
+    sampling = undefined;
+  }
+}
+async function stopEscaped() {
+  // Fresh union before KILL; overflow still stops the recorded groups/holder,
+  // but its durable error prevents commit and reconciliation from claiming safety.
+  await sampleEscaped().catch(recordError);
+  const groups = identity.escapedGroups ?? [];
+  for (const group of groups)
+    for (const member of group.members)
+      if (verifiedSignal(member, group.pgid, 'SIGKILL', true)) break;
+}
+async function waitEscaped() {
+  if (identity.escapedTrackingError) return false;
+  if (!identity.escapedGroups?.length) return true;
+  const end = Date.now() + 5000;
+  do {
+    const rows = await processTable();
+    if (
+      rows &&
+      !identity.escapedGroups.some((g) =>
+        [...rows.values()].some((p) => p.pgid === g.pgid),
+      )
+    )
+      return true;
+    await sleep(25);
+  } while (Date.now() < end);
+  recordError(new Error('Escaped groups not verified gone; commit refused'));
+  return false;
+}
+async function nonHolderMembers(timeout) {
+  const rows = await processTable(timeout);
+  return rows
+    ? [...rows.values()].some(
+        (p) => p.pgid === holder.pid && p.pid !== holder.pid,
+      )
+    : undefined;
+}
+function stop(why) {
+  if (stopping) return stopping;
+  reason = why;
+  clearTimeout(deadline);
+  clearInterval(monitor);
+  // Invariants 3, 4, 5: kill verified escaped groups before releasing the
+  // holder, and never commit while those recorded writers may still run.
+  stopping = (async () => {
+    if (started) await sampleEscaped().catch(recordError); // Before TERM can break the ppid tree.
+    const end = Date.now() + spec.graceMs;
+    let termed = false,
+      scanFailed = false;
+    while (!holderGone && Date.now() < end) {
+      // A start/error report proves the holder installed its signal handlers.
+      // Before that, TERM could kill the holder during Node startup. KILL at
+      // the grace limit still requires fresh identity verification.
+      if (holderReady && !termed) {
+        groupSignal('SIGTERM');
+        termed = true;
+      }
+      if (harnessDone && !scanFailed) {
+        const remains = await nonHolderMembers(
+          Math.max(1, Math.min(1000, end - Date.now())),
+        );
+        if (remains === false) break;
+        scanFailed = remains === undefined;
+      }
+      await sleep(Math.max(1, Math.min(20, end - Date.now())));
+    }
+    if (started) await stopEscaped();
+    // Also releases the holder; never release it before the escaped-group walk.
+    if (!holderGone && !killed && !groupSignal('SIGKILL')) {
+      recordError(
+        new Error('Holder group ownership unverifiable; commit refused'),
+      );
+      escapedGone = false;
+      return;
+    }
+    await holderExited;
+    escapedGone = await waitEscaped();
+  })()
+    .catch((error) => {
+      recordError(error);
+      escapedGone = false;
+    })
+    .finally(() => stopFinished?.());
+  return stopping;
+}
+function git(...args) {
+  return execFileSync('git', ['-C', spec.cwd, ...args], {
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: 10_000,
+  }).trim();
+}
+function copyResult() {
+  try {
+    const raw = readRegular(join(spec.cwd, '.mg/result.json'), MAX_RESULT);
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== 'object' || Array.isArray(value))
+      throw new Error('Result must be a JSON object');
+    atomic(spec.resultPath, value);
+    return value;
+  } catch (error) {
+    if (error.code !== 'ENOENT') resultError = error.message;
+    return undefined;
+  }
+}
+function commitChanges(result) {
+  if (spec.kind === 'review') return; // Invariant 5: reviews never commit.
+  try {
+    // Exclusions also cover files already tracked/staged by a harness.
+    // Stage everything, then unstage .mg/ and .claude/ (also when tracked or
+    // staged by the harness). An exclude pathspec makes git add fail when the
+    // excluded path is ignored, so unstage instead.
+    git('add', '-A', '--', '.');
+    git('reset', '--quiet', 'HEAD', '--', '.mg', '.claude');
+    try {
+      git('diff', '--cached', '--quiet');
+      return;
+    } catch (error) {
+      if (error.status !== 1) throw error;
+    }
+    const message =
+      (typeof result?.summary === 'string'
+        ? result.summary.split(/\r?\n/)[0].slice(0, 72).trim()
+        : '') || `mg work ${spec.id}`;
+    let identity = [];
+    try {
+      if (!git('config', 'user.email')) throw new Error('No email');
+    } catch {
+      identity = [
+        '-c',
+        'user.name=mg-worker',
+        '-c',
+        'user.email=mg-worker@localhost',
+      ];
+    }
+    git(
+      '-c',
+      'commit.gpgsign=false',
+      ...identity,
+      'commit',
+      '--no-verify',
+      '-m',
+      message,
+    );
+    commit = git('rev-parse', 'HEAD');
+  } catch (error) {
+    commitError = error.message;
+  }
+}
+try {
+  spec = validate(process.argv[2]);
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP'])
+    process.on(sig, () => {
+      void stop('stopped');
+    });
+  identity = {
+    launchToken: spec.launchToken,
+    shim: { pid: process.pid, startTime: startTime(process.pid) },
+    holder: null,
+    harness: null,
+  };
+  // Invariant 3: durable shim identity exists BEFORE the harness can execute.
+  atomic(spec.pidPath, identity);
+  // Invariant D: a shim delayed beyond the two-minute identity-free window
+  // must not start a holder after reconciliation has already finished its row.
+  cancelledBeforeStart = true;
+  reason = 'stopped';
+  const row = JSON.parse(
+    readRegular(join(dirname(process.argv[2]), `${spec.id}.json`), 1024 * 1024),
+  );
+  if (row.result !== 'running' || row.launchToken !== spec.launchToken) {
+    throw new Error('Work is no longer running with this launch token');
+  }
+  cancelledBeforeStart = false;
+  reason = 'done';
+  logFd = fs.openSync(
+    spec.logPath,
+    fs.constants.O_WRONLY |
+      fs.constants.O_CREAT |
+      fs.constants.O_APPEND |
+      fs.constants.O_NOFOLLOW,
+    0o600,
+  );
+  const logStat = fs.fstatSync(logFd);
+  if (!logStat.isFile() || logStat.nlink !== 1)
+    throw new Error('Log must be an unlinked regular file');
+  let logged = logStat.size;
+  const log = (data) => {
+    try {
+      const bytes = data.subarray(0, Math.max(0, MAX_LOG - logged));
+      if (bytes.length) {
+        fs.writeSync(logFd, bytes);
+        logged += bytes.length;
+      }
+      // Keep draining after the cap, and report activity through the open inode.
+      const now = new Date();
+      fs.futimesSync(logFd, now, now);
+    } catch (error) {
+      // EventEmitter callbacks run outside the main try. Route errors through
+      // the same non-throwing shutdown path as deadlines and stop signals.
+      recordError(error);
+      void stop(reason);
+    }
+  };
+  holder = spawn(
+    process.execPath,
+    [
+      fileURLToPath(new URL('./mg-worker-holder', import.meta.url)),
+      JSON.stringify(spec.argv),
+      '--wait-go',
+    ],
+    {
+      cwd: spec.cwd,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe', 'pipe'],
+      env: process.env,
+    },
+  );
+  holder.stdout.on('data', log);
+  holder.stderr.on('data', log);
+  pipesClosed = new Promise((done) => holder.once('close', done));
+  holderExited = new Promise((done) => {
+    holder.once('exit', () => {
+      holderGone = true;
+      if (!killed)
+        recordError(new Error('Holder exited before group shutdown'));
+      done();
+    });
+    holder.once('error', (error) => {
+      holderGone = true;
+      recordError(new Error(`Holder spawn failed: ${error.message}`));
+      done();
+    });
+  });
+  // Set the deadline before start-time lookups; go still requires a durable,
+  // verifiable holder identity. fd 3 remains duplex (control and reports).
+  deadline = setTimeout(() => {
+    void stop('deadline');
+  }, spec.deadlineMs);
+  if (holder.pid) {
+    identity.holder = {
+      pid: holder.pid,
+      pgid: holder.pid,
+      startTime: startTime(holder.pid),
+    };
+    atomic(spec.pidPath, identity);
+    if (!identity.holder.startTime) {
+      // Our own unreaped wait-go child pins its group; no harness can exist yet.
+      process.kill(-holder.pid, 'SIGKILL');
+      killed = true;
+      cancelledBeforeStart = true;
+      throw new Error('Holder start time unavailable; harness not started');
+    }
+  }
+  holder.stdio[3].on('error', (error) => {
+    recordError(error);
+    void stop('done');
+  });
+  const reports = createInterface({ input: holder.stdio[3] });
+  reports.on('line', async (line) => {
+    try {
+      const report = JSON.parse(line);
+      holderReady = true;
+      if (report.harnessPid) {
+        identity.harness = {
+          pid: report.harnessPid,
+          startTime: startTime(report.harnessPid),
+        };
+        atomic(spec.pidPath, identity);
+      } else {
+        harnessDone = true;
+        if (report.error)
+          recordError(new Error(`Harness spawn failed: ${report.error}`));
+        else {
+          code = report.code;
+          signal = report.signal;
+        }
+        // Finish any in-flight sample, then take an additional fresh sample at
+        // harness exit before starting shutdown. stop() keeps its own fresh walk.
+        await sampling;
+        await sampleEscaped();
+        void stop('done');
+      }
+    } catch (error) {
+      recordError(error);
+      void stop('done');
+    }
+  });
+  if (identity.holder?.startTime) {
+    holder.stdio[3].write('go\n');
+    started = true;
+    monitor = setInterval(() => {
+      if (sampling) return; // Async, non-overlapping: skip busy ticks.
+      void sampleEscaped().catch((error) => {
+        recordError(error);
+        void stop('done');
+      });
+    }, 500);
+  }
+  await Promise.race([
+    holderExited,
+    new Promise((done) => {
+      stopFinished = done;
+    }),
+  ]);
+  await stop('done');
+  // KILL can prevent the holder from reporting the harness's exit. Preserve
+  // the existing exit contract when the harness was still running at KILL.
+  if (killed && !harnessDone && identity.harness) signal = 'SIGKILL';
+  if (escapedGone && (killed || holderGone)) await pipesClosed;
+} catch (error) {
+  recordError(error);
+  if (spec && holder?.pid) {
+    await stop(reason);
+    if (escapedGone && (killed || holderGone)) await pipesClosed;
+  }
+} finally {
+  clearTimeout(deadline);
+  clearInterval(monitor);
+  if (logFd !== undefined) {
+    try {
+      fs.closeSync(logFd);
+    } catch (error) {
+      recordError(error);
+    }
+  }
+}
+if (spec) {
+  const result = cancelledBeforeStart ? undefined : copyResult();
+  // An unexpectedly lost holder cannot establish that its descendants stopped.
+  if (!cancelledBeforeStart && escapedGone && (!holder?.pid || killed))
+    commitChanges(result);
+  // Invariant 6: readers see either no outcome or one complete, tokened outcome.
+  atomic(spec.exitPath, {
+    launchToken: spec.launchToken,
+    code,
+    signal,
+    reason,
+    commit,
+    ...(commitError ? { commitError } : {}),
+    ...(resultError ? { resultError } : {}),
+    ...(warnings.size ? { warnings: [...warnings] } : {}),
+    finishedAt: new Date().toISOString(),
+  });
+  process.exit(0);
+}
+process.exit(1);

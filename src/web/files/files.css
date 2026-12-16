@@ -1,0 +1,397 @@
+/* The sheet and file surfaces share Studio's light/dark glass tokens. */
+.side-pane {
+  position: relative;
+  width: var(--sheet-width, 392px);
+}
+.sheet-resize {
+  position: absolute;
+  z-index: 5;
+  top: 24px;
+  bottom: 24px;
+  left: 0;
+  width: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+}
+.sheet-resize span {
+  height: 44px;
+  width: 3px;
+  border-radius: 4px;
+  background: var(--accent);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.sheet-resize:hover span,
+.sheet-resize:focus-visible span,
+.resizing .sheet-resize span {
+  opacity: 1;
+}
+.resizing {
+  user-select: none;
+}
+.path-link {
+  display: inline;
+  border: 0;
+  border-radius: 3px;
+  padding: 0;
+  min-height: 0;
+  color: var(--accent-ink);
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  box-shadow: none;
+}
+.evidence-list .path-link {
+  font: 10px var(--font-mono);
+}
+.files-pane {
+  overflow: hidden;
+  container-type: inline-size;
+}
+.files-workspace {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  padding-top: 18px;
+}
+.file-browser {
+  flex: 0 0 190px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--line);
+  padding: 0 10px 12px;
+}
+.file-browser-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 4px 8px;
+}
+.file-browser-heading .eyebrow {
+  font-size: 9px;
+  letter-spacing: 1px;
+}
+.file-browser-heading button {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  padding: 3px 6px;
+  min-height: 24px;
+}
+.file-browser input {
+  width: 100%;
+  font-size: 11px;
+  min-height: 32px;
+  padding: 7px 9px;
+  background: var(--surface);
+}
+.file-tree {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  margin-top: 10px;
+}
+.file-tree-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 29px;
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 11px;
+  text-align: left;
+  box-shadow: none;
+}
+.file-tree-row > svg {
+  flex: none;
+}
+.file-tree-row > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.file-tree-row:hover {
+  background: var(--surface-raised);
+}
+.file-tree-row.selected {
+  color: var(--accent-ink);
+  background: var(--hover);
+}
+.tree-chevron {
+  width: 7px;
+  flex: none;
+}
+.tree-hint {
+  font-size: 10px;
+  color: var(--muted);
+  padding: 6px 4px 0;
+  margin: 0;
+}
+.file-viewer {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Path, meta and view controls stay put; only the file content scrolls. */
+.file-header {
+  flex: none;
+  padding: 2px 22px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.file-path {
+  font: 11px var(--font-mono);
+  color: var(--text);
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.file-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+.file-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.file-live i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--status-done-stroke);
+}
+.file-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 14px;
+}
+.file-mode,
+.file-zoom {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-raised);
+}
+.file-mode button {
+  border: 0;
+  padding: 5px 10px;
+  min-height: 27px;
+  font-size: 10px;
+  background: transparent;
+  box-shadow: none;
+}
+.file-zoom button {
+  border: 0;
+  min-width: 27px;
+  min-height: 27px;
+  padding: 0 8px;
+  font-size: 13px;
+  background: transparent;
+  box-shadow: none;
+}
+.file-zoom button:hover:not(:disabled) {
+  background: var(--surface);
+}
+.file-zoom button:disabled {
+  opacity: 0.4;
+}
+.file-zoom .file-zoom-value {
+  min-width: 46px;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.file-mode button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow-sm);
+}
+.file-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.file-notice {
+  padding: 22px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.file-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 290px;
+  height: 100%;
+  text-align: center;
+  padding: 24px;
+  color: var(--muted);
+}
+.file-empty h3 {
+  color: var(--text);
+  font-size: 15px;
+  margin: 18px 0 8px;
+}
+.file-empty p {
+  max-width: 260px;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.file-empty small {
+  margin-top: 12px;
+  font-size: 10px;
+}
+.file-markdown {
+  padding: 20px 24px 40px;
+  font-size: 13px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.file-markdown h1 {
+  font-size: 25px;
+  line-height: 1.3;
+}
+.file-markdown h2 {
+  font-size: 20px;
+}
+.file-markdown h3 {
+  font-size: 16px;
+}
+.file-markdown h1,
+.file-markdown h2 {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 10px;
+  margin: 20px 0 16px;
+}
+.file-markdown > :first-child {
+  margin-top: 0;
+}
+.file-markdown pre {
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 10px;
+  overflow: auto;
+}
+.file-markdown code {
+  font: 11px var(--font-mono);
+  background: var(--surface-raised);
+  border-radius: 4px;
+  padding: 2px 4px;
+}
+.file-markdown pre code {
+  padding: 0;
+}
+.file-markdown table {
+  border-collapse: collapse;
+  display: block;
+  overflow: auto;
+  width: 100%;
+}
+.file-markdown th,
+.file-markdown td {
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  text-align: left;
+}
+.file-markdown th,
+.file-markdown tr:nth-child(even) {
+  background: var(--surface-raised);
+}
+.file-markdown blockquote {
+  margin-left: 0;
+  padding-left: 16px;
+  border-left: 3px solid var(--line);
+  color: var(--muted);
+}
+.file-markdown li.task-list-item,
+.file-markdown li:has(> input[type='checkbox']:first-child),
+.file-markdown li:has(> p:first-child > input[type='checkbox']:first-child) {
+  list-style: none;
+}
+.file-markdown input[type='checkbox'] {
+  display: inline-block;
+  width: auto;
+  min-height: 0;
+  margin: 0 7px 0 0;
+  padding: 0;
+  vertical-align: middle;
+  accent-color: var(--text);
+}
+.file-source {
+  margin: 0;
+  padding: 18px 18px 30px 0;
+  font: 11px/1.8 var(--font-mono);
+  tab-size: 2;
+  overflow: auto;
+}
+.source-line {
+  display: flex;
+  min-height: 1.8em;
+}
+.line-number {
+  color: var(--muted);
+  min-width: 48px;
+  padding: 0 12px;
+  text-align: right;
+  user-select: none;
+  flex: none;
+}
+.source-line > span:last-child {
+  white-space: pre;
+}
+@container (max-width: 600px) {
+  .files-workspace {
+    flex-direction: column;
+  }
+  .file-browser {
+    flex: 0 0 210px;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 0 18px 12px;
+  }
+  .file-viewer {
+    padding-top: 16px;
+  }
+}
+@media (max-width: 900px) {
+  .side-pane {
+    width: auto;
+  }
+  .sheet-resize {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-resize span {
+    transition: none;
+  }
+}
+/* Keep controls inside even the sliver left by a maximally widened sheet. */
+.canvas-tools {
+  max-width: max(0px, calc(100% - 16px));
+  right: 8px;
+  overflow: auto;
+}
+.graph-legend {
+  overflow: auto;
+}

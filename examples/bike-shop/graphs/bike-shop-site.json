@@ -1,0 +1,102 @@
+{
+  "id": "bike-shop-site",
+  "title": "Bicycle shop demo website",
+  "description": "Static HTML/CSS/JS demo site for a bicycle shop: home + hero and bike catalog. Merge to main only.",
+  "kind": "work",
+  "nodes": {
+    "plan": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-03T11:39:58.712Z",
+      "agent": "claude",
+      "role": "implement",
+      "note": "docs/PLAN.md: 2 pages, file layout, bikes.json model, color/type tokens, a11y bar",
+      "evidence": [
+        {
+          "ts": "2026-11-03T11:39:58.678Z",
+          "session": "session-509a6e37-c05e-44ca-88eb-9e0418234ea5",
+          "summary": "Design plan: pages, layout, data model, tokens, a11y",
+          "link": "repos/website-demo-repo/docs/PLAN.md",
+          "ok": true
+        }
+      ]
+    },
+    "approve-plan": {
+      "owner": "human",
+      "status": "done",
+      "updatedAt": "2026-11-03T14:29:12.531Z",
+      "note": "Ready for your decision in the Graph pane — review docs/PLAN.md",
+      "decision": {
+        "decision": "approved",
+        "decidedAt": "2026-11-03T14:29:12.531Z"
+      }
+    },
+    "scaffold": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-03T16:39:36.203Z",
+      "agent": "claude",
+      "role": "implement",
+      "note": "e4fd6a4: accent #C2410C (4.85:1), amber #8A5A12 (5.53:1); PLAN.md tokens updated"
+    },
+    "review-scaffold": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-03T16:41:04.084Z",
+      "agent": "codex",
+      "role": "review",
+      "note": "codex re-review PASS on e4fd6a4, no findings"
+    },
+    "build-home": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-04T07:24:13.620Z",
+      "agent": "claude",
+      "role": "implement",
+      "note": "2276b2e: in-page #visit on home (no reload), focus fallback to #main, forward/back reopen verified by script"
+    },
+    "review-home": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-04T07:25:32.166Z",
+      "agent": "codex",
+      "role": "review",
+      "note": "codex PASS on 2276b2e; minor (modified-click on visit link) fixed in c574d1b"
+    },
+    "build-catalog": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-04T07:25:55.808Z",
+      "agent": "claude",
+      "role": "implement",
+      "note": "No change needed: filters+sort+?bike= coexist, back steps correctly, 320px dialog no h-scroll"
+    },
+    "review-catalog": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-04T07:27:01.770Z",
+      "agent": "codex",
+      "role": "review",
+      "note": "codex PASS on catalog+dialog (569219e..c574d1b), no findings"
+    },
+    "approve-merge": {
+      "owner": "human",
+      "status": "done",
+      "updatedAt": "2026-11-04T08:28:57.862Z",
+      "note": "Ready for your decision in the Graph pane — merge branch site (11 commits, efa3ddc..c574d1b: photos + bike detail view) into main",
+      "decision": {
+        "decision": "approved",
+        "decidedAt": "2026-11-04T08:28:57.862Z"
+      }
+    },
+    "merge": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-11-04T08:29:13.360Z",
+      "agent": "claude",
+      "role": "release",
+      "note": "main = c574d1b (11 commits, fast-forward from site); no remote, nothing pushed"
+    }
+  },
+  "updatedAt": "2026-11-04T08:29:13.361Z"
+}

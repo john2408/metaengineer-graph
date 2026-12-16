@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>MetaEngineer Graph — Final logo</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        padding: 48px 32px;
+        background: #eaf0f7;
+        color: #15211d;
+        font:
+          14px/1.5 -apple-system,
+          BlinkMacSystemFont,
+          'Segoe UI',
+          sans-serif;
+      }
+      main {
+        max-width: 1000px;
+        margin: auto;
+      }
+      h1 {
+        margin: 8px 0 12px;
+        font-size: 36px;
+        line-height: 1.15;
+        letter-spacing: -1.3px;
+      }
+      h2 {
+        margin: 0 0 8px;
+        font-size: 22px;
+        letter-spacing: -0.6px;
+      }
+      p {
+        margin: 0;
+      }
+      .eyebrow {
+        color: #526680;
+        text-transform: uppercase;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 1.5px;
+      }
+      .intro {
+        max-width: 650px;
+        color: #526680;
+      }
+      .options {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 24px;
+        margin-top: 36px;
+      }
+      .concept {
+        min-width: 0;
+      }
+      .rationale {
+        min-height: 64px;
+        max-width: 480px;
+        color: #526680;
+      }
+      .surface {
+        padding: 28px;
+        margin-top: 16px;
+        border: 1px solid #d5e0ef;
+        border-radius: 16px;
+        background: #fff;
+        color: #15211d;
+      }
+      .surface.dark {
+        background: #14202e;
+        color: #f2f4ea;
+        border-color: #35475e;
+      }
+      .surface-label {
+        opacity: 0.7;
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 1px;
+      }
+      .sizes {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 16px;
+        margin: 28px 0;
+      }
+      figure {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 16px;
+        margin: 0;
+      }
+      svg {
+        display: block;
+        flex: none;
+      }
+      figcaption {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.65;
+      }
+      .lockup {
+        padding-top: 24px;
+        border-top: 1px solid #d5e0ef;
+      }
+      .dark .lockup {
+        border-color: #35475e;
+      }
+      .lockup svg {
+        width: 100%;
+        max-width: 362px;
+        height: auto;
+      }
+      .note {
+        margin-top: 28px;
+        color: #526680;
+        font-size: 12px;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 3px;
+      }
+      @media (max-width: 760px) {
+        body {
+          padding: 28px 16px;
+        }
+        .options {
+          grid-template-columns: 1fr;
+        }
+        .rationale {
+          min-height: 0;
+        }
+      }
+      @media (max-width: 400px) {
+        .surface {
+          padding: 20px;
+        }
+        .sizes {
+          gap: 8px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      width="0"
+      height="0"
+      aria-hidden="true"
+      style="position: absolute; overflow: hidden"
+    >
+      <defs>
+        <g id="mark">
+          <g
+            fill="none"
+            stroke="currentColor"
+            stroke-width="3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+          >
+            <path d="M4 16h5m12 0L28 4m-7 12 7 12M9 16l6 7 6-7-6-7-6 7Z" />
+            <g fill="currentColor" stroke="none">
+              <circle cx="4" cy="16" r="3" />
+              <circle cx="28" cy="4" r="3" />
+              <circle cx="28" cy="28" r="3" />
+            </g>
+          </g>
+        </g>
+        <g id="lockup">
+          <use href="#mark" transform="translate(4 4) scale(1.25)" />
+          <text
+            x="60"
+            y="32"
+            fill="currentColor"
+            font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
+            font-size="26"
+            font-weight="600"
+            letter-spacing="-0.8"
+          >
+            MetaEngineer
+            <tspan dx="6" font-weight="400">Graph</tspan>
+          </text>
+        </g>
+      </defs>
+    </svg>
+    <main>
+      <p class="eyebrow">MetaEngineer Graph / Final identity</p>
+      <h1>Gate junction</h1>
+      <p class="intro">
+        One input, a decision gate, two outcomes. A square, left-to-right layout
+        gives the open diamond room to read at 16 pixels, with round 3-unit
+        strokes and 6-unit nodes.
+      </p>
+      <div class="options">
+        <section
+          class="surface light"
+          aria-label="Final logo on light background"
+        >
+          <p class="surface-label">Light / currentColor</p>
+          <div class="sizes">
+            <figure>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 16 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>16 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="32"
+                height="32"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 32 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>32 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="40"
+                height="40"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 40 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>40 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="128"
+                height="128"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 128 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>128 px</figcaption>
+            </figure>
+          </div>
+          <div class="lockup">
+            <svg
+              width="362"
+              height="48"
+              viewBox="0 0 362 48"
+              role="img"
+              aria-label="MetaEngineer Graph"
+            >
+              <use href="#lockup" />
+            </svg>
+          </div>
+        </section>
+        <section
+          class="surface dark"
+          aria-label="Final logo on dark background"
+        >
+          <p class="surface-label">Dark / currentColor</p>
+          <div class="sizes">
+            <figure>
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 16 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>16 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="32"
+                height="32"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 32 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>32 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="40"
+                height="40"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 40 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>40 px</figcaption>
+            </figure>
+            <figure>
+              <svg
+                width="128"
+                height="128"
+                viewBox="0 0 32 32"
+                role="img"
+                aria-label="Gate junction at 128 pixels"
+              >
+                <use href="#mark" />
+              </svg>
+              <figcaption>128 px</figcaption>
+            </figure>
+          </div>
+          <div class="lockup">
+            <svg
+              width="362"
+              height="48"
+              viewBox="0 0 362 48"
+              role="img"
+              aria-label="MetaEngineer Graph"
+            >
+              <use href="#lockup" />
+            </svg>
+          </div>
+        </section>
+      </div>
+      <p class="note">
+        Assets: <a href="mark.svg">Mark</a> · <a href="lockup.svg">Lockup</a> ·
+        <a href="lockup-light-bg.svg">Lockup for light backgrounds</a> ·
+        <a href="lockup-dark-bg.svg">Lockup for dark backgrounds</a>. The mark
+        inherits currentColor when used inline; the standalone lockup follows
+        the viewer's colour scheme, so pages with their own theme (such as the
+        README on GitHub) pick a fixed-ink lockup with a picture element.
+      </p>
+    </main>
+  </body>
+</html>

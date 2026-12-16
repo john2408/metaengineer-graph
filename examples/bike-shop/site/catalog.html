@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Our bikes — Spoke &amp; Chain Cycles</title>
+  <meta name="description" content="Browse road, mountain, gravel, city and e-bikes at Spoke & Chain Cycles.">
+  <script>document.documentElement.classList.add('js')</script>
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/catalog.css">
+  <link rel="stylesheet" href="css/detail.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <header class="site-header">
+    <div class="container site-header__inner">
+      <a class="logo" href="index.html">Spoke <span>&amp;</span> Chain</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav">Menu</button>
+      <nav class="site-nav" id="site-nav" aria-label="Main">
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="catalog.html">Catalog</a></li>
+          <li><a href="index.html#visit">Visit</a></li>
+        </ul>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main" tabindex="-1">
+    <section class="section catalog" aria-labelledby="catalog-title">
+      <div class="container">
+        <div class="catalog__head">
+          <h1 id="catalog-title">Our bikes</h1>
+          <p class="catalog__count" id="bike-count" aria-live="polite"></p>
+        </div>
+      </div>
+
+      <div class="filter-bar" id="filter-bar">
+        <div class="container filter-bar__inner">
+          <div class="chips" role="group" aria-label="Filter by bike type">
+            <button class="chip" type="button" data-type="all" aria-pressed="true">All</button>
+            <button class="chip" type="button" data-type="road" aria-pressed="false">Road</button>
+            <button class="chip" type="button" data-type="mountain" aria-pressed="false">Mountain</button>
+            <button class="chip" type="button" data-type="gravel" aria-pressed="false">Gravel</button>
+            <button class="chip" type="button" data-type="city" aria-pressed="false">City</button>
+            <button class="chip" type="button" data-type="ebike" aria-pressed="false">E-bike</button>
+          </div>
+          <div class="sort">
+            <label for="sort-select">Sort</label>
+            <select id="sort-select">
+              <option value="featured">Featured</option>
+              <option value="price-asc">Price: low to high</option>
+              <option value="price-desc">Price: high to low</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="container">
+        <ul class="card-grid catalog__grid" id="catalog-grid" role="list" aria-labelledby="catalog-title"></ul>
+
+        <div class="empty-state" id="empty-state" hidden>
+          <h2>No bikes match</h2>
+          <p>Try another type, or see the whole range.</p>
+          <button class="btn btn--primary" type="button" id="reset-filters">Show all bikes</button>
+        </div>
+
+        <p class="catalog__error" id="catalog-error" role="alert" hidden></p>
+
+        <noscript>
+          <p>The catalog needs JavaScript to load. Call us on +49 30 1234 5678 and we'll talk you through what's in stock.</p>
+        </noscript>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="container">
+      <div class="site-footer__grid">
+        <div>
+          <h2>Spoke &amp; Chain Cycles</h2>
+          <address>
+            Werkstattstraße 12<br>
+            10115 Berlin
+          </address>
+        </div>
+        <div>
+          <h2>Hours</h2>
+          <p>Tue–Fri 10:00–19:00<br>Sat 10:00–16:00<br>Sun–Mon closed</p>
+        </div>
+        <div>
+          <h2>Contact</h2>
+          <p><a href="tel:+493012345678">+49 30 1234 5678</a><br>
+          <a href="mailto:hello@spokeandchain.example">hello@spokeandchain.example</a></p>
+        </div>
+      </div>
+      <p class="site-footer__small">Demo site. Spoke &amp; Chain Cycles is a fictional shop.</p>
+    </div>
+  </footer>
+
+  <script src="js/nav.js" defer></script>
+  <script src="js/catalog.js" defer></script>
+  <script src="js/detail.js" defer></script>
+</body>
+</html>

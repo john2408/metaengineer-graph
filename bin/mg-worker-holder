@@ -1,0 +1,56 @@
+#!/usr/bin/env node
+// Extra standalone ESM file: this process is the session/process-group leader.
+import { spawn } from 'node:child_process';
+import { writeSync } from 'node:fs';
+import { Socket } from 'node:net';
+
+for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP'])
+  process.on(signal, () => {});
+// Release protocol (once started): only group SIGKILL releases the holder. In particular,
+// harness exit or fd 3 closing (shim death) must NOT release the pgid identity;
+// a restarted launcher may still need it for verified backup stop.
+setInterval(() => {}, 60_000);
+function report(value) {
+  try {
+    writeSync(3, `${JSON.stringify(value)}\n`);
+  } catch {
+    /* The shim may be gone. Keep holding the group for backup stop. */
+  }
+}
+function start() {
+  try {
+    const argv = JSON.parse(process.argv[2]);
+    const harness = spawn(argv[0], argv.slice(1), {
+      cwd: process.cwd(),
+      env: process.env,
+      detached: false,
+      stdio: ['ignore', 'inherit', 'inherit'],
+    });
+    harness.once('spawn', () => report({ harnessPid: harness.pid }));
+    harness.once('exit', (code, signal) => report({ code, signal }));
+    harness.once('error', (error) => report({ error: error.message }));
+  } catch (error) {
+    report({ error: error.message });
+  }
+}
+if (process.argv[3] === '--wait-go') {
+  // Start nothing until the parent says "go" on fd 3, which it does only
+  // after this holder's identity is durable. If the parent dies first, fd 3
+  // ends and the holder leaves without having started anything.
+  const control = new Socket({ fd: 3, readable: true, writable: false });
+  let input = '',
+    started = false;
+  control.on('data', (data) => {
+    input += data.toString();
+    if (!started && input.split('\n').includes('go')) {
+      started = true;
+      start();
+    }
+  });
+  control.on('end', () => {
+    if (!started) process.exit(0);
+  });
+  control.on('error', () => {
+    if (!started) process.exit(0);
+  });
+} else start();

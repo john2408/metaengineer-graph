@@ -1,0 +1,153 @@
+#!/usr/bin/env node
+// For demos and tests; replaces the plan's test/fixtures/fake-harness.mjs.
+import { lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+
+let cwd,
+  brief = '',
+  readOnly = false,
+  writes = 0,
+  tokens = 1000,
+  exitCode = 0;
+const evidence = [],
+  verdicts = [];
+let failure = '',
+  finishing = false,
+  ignoreTerm = false;
+process.on('SIGTERM', () => {
+  if (ignoreTerm) return;
+  failure = 'terminated';
+  finish(143);
+});
+function finish(code) {
+  if (finishing) return;
+  finishing = true;
+  const summary = verdicts.length
+    ? verdicts.join('\n')
+    : `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`;
+  const result = JSON.stringify({
+    type: 'result',
+    subtype: code ? 'error' : 'success',
+    is_error: code !== 0,
+    result: summary,
+    evidence,
+    ...(tokens === undefined
+      ? {}
+      : {
+          usage: {
+            input_tokens: Math.max(tokens - 10, 0),
+            output_tokens: Math.min(tokens, 10),
+          },
+        }),
+  });
+  // Piped stdout is asynchronous: flush even large evidence logs before exiting.
+  const prefix = readOnly && verdicts.length ? `${summary}\n` : '';
+  process.stdout.write(`${prefix}${result}\n`, () => process.exit(code));
+}
+function safeWrite(path, content) {
+  if (readOnly) throw new Error('read-only run');
+  const target = resolve(cwd, path),
+    rel = relative(cwd, target);
+  if (
+    isAbsolute(path) ||
+    !rel ||
+    rel === '..' ||
+    rel.startsWith(`..${sep}`) ||
+    isAbsolute(rel)
+  )
+    throw new Error('path outside cwd');
+  // Inspect the original walk too: normalization must not hide a symlink or .git.
+  let current = cwd;
+  for (const part of path.split(sep).filter(Boolean)) {
+    if (part.toLowerCase() === '.git') throw new Error('.git writes refused');
+    current = join(current, part);
+    try {
+      const stat = lstatSync(current);
+      if (stat.isSymbolicLink()) throw new Error('symlink refused');
+      if (stat.isFile() && stat.nlink > 1) throw new Error('hard link refused');
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw error;
+    }
+  }
+  mkdirSync(dirname(target), { recursive: true });
+  writeFileSync(target, content);
+}
+try {
+  for (let i = 2; i < process.argv.length; i++) {
+    const arg = process.argv[i];
+    if (arg === '--read-only') readOnly = true;
+    else if (arg === '--cwd') cwd = process.argv[++i];
+    else if (arg === '--brief') brief = process.argv[++i];
+    else throw new Error(`Unknown argument: ${arg}`);
+  }
+  if (!cwd || typeof brief !== 'string')
+    throw new Error('--cwd and a valid --brief are required');
+  cwd = realpathSync(cwd);
+  if (!lstatSync(cwd).isDirectory())
+    throw new Error('--cwd must be a directory');
+  for (const line of brief.split(/\r?\n/)) {
+    const match =
+      /^(FAKE_WRITE|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
+        line,
+      );
+    if (!match) continue;
+    const [, directive, arg = ''] = match;
+    try {
+      if (directive === 'FAKE_IGNORE_TERM') {
+        ignoreTerm = true;
+      } else if (directive === 'FAKE_WRITE') {
+        const write = /^(\S+)\s+(.*)$/.exec(arg);
+        if (!write) throw new Error('expected relative path and content');
+        safeWrite(write[1], `${write[2]}\n`);
+        writes++;
+      } else if (directive === 'FAKE_SLEEP') {
+        const seconds = Number(arg);
+        if (!arg || !Number.isFinite(seconds) || seconds < 0)
+          throw new Error('invalid sleep');
+        await sleep(seconds * 1000);
+      } else if (directive === 'FAKE_FAIL') {
+        failure = arg || 'requested failure';
+        exitCode ||= 1;
+        evidence.push({ summary: line, ok: false });
+        break;
+      } else if (directive === 'FAKE_VERDICT') {
+        const verdict = /^(GO|NO_GO) ([0-9a-f]{7,40})(?:\s+(.*))?$/.exec(arg);
+        if (!verdict) throw new Error('invalid verdict');
+        if (readOnly)
+          verdicts.push(
+            `VERDICT: ${verdict[1]} ${verdict[2]}${verdict[3] ? `\n${verdict[3]}` : ''}`,
+          );
+      } else {
+        if (
+          arg !== 'none' &&
+          (!/^\d+$/.test(arg) || !Number.isSafeInteger(Number(arg)))
+        )
+          throw new Error('tokens must be an nonnegative integer or none');
+        tokens = arg === 'none' ? undefined : Number(arg);
+      }
+      evidence.push({ summary: line, ok: true });
+    } catch (error) {
+      exitCode = 2;
+      evidence.push({ summary: `${line}: ${error.message}`, ok: false });
+    }
+  }
+  if (!readOnly) {
+    try {
+      safeWrite(
+        '.mg/result.json',
+        `${JSON.stringify({ summary: `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`, evidence })}\n`,
+      );
+    } catch (error) {
+      exitCode = 2;
+      evidence.push({
+        summary: `.mg/result.json: ${error.message}`,
+        ok: false,
+      });
+    }
+  }
+} catch (error) {
+  failure = error.message;
+  exitCode = 2;
+}
+finish(exitCode);

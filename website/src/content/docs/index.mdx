@@ -1,0 +1,44 @@
+---
+title: MetaEngineer Graph
+description: Graph-driven product development with agent terminals, independent reviews and human decisions.
+template: splash
+hero:
+  tagline: 'Graph-driven product development: humans own the decisions and approve on evidence; agents generate and review the code.'
+  image:
+    light: ../../assets/light-gate.png
+    dark: ../../assets/dark-gate.png
+    alt: The completed bike-shop graph with the human merge decision and rejection history
+  actions:
+    - text: Get started
+      link: getting-started/install/
+      icon: right-arrow
+      variant: primary
+    - text: Follow the bike-shop demo
+      link: guides/bike-shop-demo/
+      icon: right-arrow
+      variant: secondary
+    - text: View on GitHub
+      link: https://github.com/john2408/metaengineer-graph
+      icon: external
+      variant: minimal
+---
+
+MetaEngineer Graph is a local workspace for planning product work as graphs.
+Agents implement and independently review in real terminals; humans inspect
+evidence and decide at gates. Mermaid, JSON and Markdown files hold the work.
+One Node process serves the interface and terminal sessions.
+
+## Start with a real run
+
+The [bike-shop demo](guides/bike-shop-demo/) follows Claude building a website,
+Codex reviewing each build step, and a human rejecting the merge twice to
+request generated photos and bike detail views. All ten steps finished after
+approval and a local merge to main.
+
+## Use the workspace
+
+- [Products and graphs](guides/products-and-graphs/) — organise repositories and work.
+- [Gates and evidence](guides/gates-and-evidence/) — review checks and request changes.
+- [Terminals and agents](guides/terminals-and-agents/) — link sessions, resume and handle decisions.
+- [Files](guides/files/) — read plans and evidence beside the graph.
+- [mg CLI](reference/mg-cli/) and [skills](reference/skills/) — the agent workflow.

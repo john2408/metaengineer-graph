@@ -1,0 +1,33 @@
+/* MetaEngineer Graph docs theme — amber accents with Inter and IBM Plex Mono. */
+
+:root {
+  /* Amber accent */
+  --sl-color-accent-low: #2b220c;
+  --sl-color-accent: #d8ad45;
+  --sl-color-accent-high: #f0d488;
+
+  --sl-font: 'Inter', ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --sl-font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', monospace;
+}
+
+/* Darker, denser background for the default dark theme */
+:root[data-theme='dark'] {
+  --sl-color-bg: #0a0d12;
+  --sl-color-bg-nav: #0c1017;
+  --sl-color-bg-sidebar: #0c1017;
+  --sl-color-bg-inline-code: #161b22;
+  --sl-color-hairline-shade: #1c2430;
+  --sl-color-gray-6: #0e1218;
+  --sl-color-gray-5: #161b22;
+}
+
+/* Hero accent on the splash page title */
+.hero h1 {
+  letter-spacing: -0.01em;
+}
+
+/* Code blocks: slightly tighter, instrument-panel feel */
+.expressive-code,
+:root {
+  --ec-frm-edBg: #0c1017;
+}

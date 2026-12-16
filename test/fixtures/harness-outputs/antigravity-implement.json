@@ -1,0 +1,1 @@
+{"conversation_id":"00000000-0000-0000-0000-000000000000","status":"SUCCESS","response":"I created [a.txt](file:///tmp/worktree/a.txt) with the line `hi` and verified its contents by running `cat a.txt`.\n","duration_seconds":10.970242,"num_turns":1,"usage":{"input_tokens":14511,"output_tokens":300,"thinking_tokens":121,"cache_read_tokens":15668,"total_tokens":14811}}

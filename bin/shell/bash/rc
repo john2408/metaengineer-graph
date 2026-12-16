@@ -1,0 +1,10 @@
+# MetaEngineer Graph session terminal (bash). Run the user's own ~/.bashrc
+# as usual, then put the agent wrappers back first on PATH.
+[ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc"
+if [ -n "$MG_AGENTS_DIR" ]; then
+  mg_path=":$PATH:"
+  mg_path=${mg_path//:$MG_AGENTS_DIR:/:}
+  mg_path=${mg_path#:}
+  PATH="$MG_AGENTS_DIR:${mg_path%:}"
+  unset mg_path
+fi

@@ -1,0 +1,7 @@
+{
+  "title": "Bug fix",
+  "description": "Reproduce, find the cause, fix, review, approve and merge.",
+  "worktree": true,
+  "branchPrefix": "fix/",
+  "prompt": "Fix {{title}} on {{branch}} in {{worktree}}. Product: {{product}}. Graph: {{graph}}. Read {{product}}/AGENTS.md and {{product}}/skills/graph-run/SKILL.md. Reproduce first, follow and evolve the graph with mg, delegate independent review, and wait for human approval before merging."
+}

@@ -1,0 +1,9 @@
+flowchart TB
+plan[Plan] --> approve-plan{Human approve plan}
+approve-plan -->|rejected| plan
+approve-plan -->|approved| implement[Implement]
+implement --> review[Independent review]
+review -->|changes| implement
+review --> approve{Human approve}
+approve -->|rejected| implement
+approve -->|approved| merge[Merge]

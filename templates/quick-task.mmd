@@ -1,0 +1,5 @@
+flowchart TB
+do[Do the task] --> review[Independent review]
+review --> approve{Human approve}
+review -->|changes| do
+approve -->|rejected| do

@@ -1,0 +1,173 @@
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="design/logo/lockup-dark-bg.svg">
+  <source media="(prefers-color-scheme: light)" srcset="design/logo/lockup-light-bg.svg">
+  <img src="design/logo/lockup-light-bg.svg" width="362" height="48" alt="MetaEngineer Graph">
+</picture>
+
+> **Graph-driven product development: humans own the decisions and approve on evidence; agents generate and review the code.**
+
+# MetaEngineer Graph
+
+MetaEngineer Graph is a local workspace for graph-driven product development. Plan work as a graph, assign implementation and independent review to agent CLIs, and keep human decisions explicit. The canvas shows progress, evidence and rejection loops while agents work in real terminals. Products are plain files served by one Node process; the app watches state, while terminal agents follow the graph and delegate work.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-graph.png">
+  <img src="docs/images/light-graph.png" alt="The real bike-shop work graph with Claude implementation steps, Codex reviews and two human gates">
+</picture>
+
+## See it in action: the bike-shop demo
+
+This saved run starts with a human asking for a bicycle-shop website in a Claude terminal linked to a new graph. The product is `website-demo`: a monorepo with one repository, `website-demo-repo`.
+
+1. **Plan and approve.** Claude wrote `docs/PLAN.md` and built `bike-shop-site`: `plan → approve-plan → scaffold → review-scaffold → build-home → review-home → build-catalog → review-catalog → approve-merge → merge`. The two approval nodes belong to the human. Claude implements; Codex reviews each build step. The human approved the plan.
+
+2. **Build and review.** Review loops follow `changes` back to implementation. The scaffold review found contrast issues; the catalog review failed on empty-state verification and fetch-failure controls, then passed after a fix and verification.
+3. **Reject and revise.** At `approve-merge`, the human requested realistic bicycle images generated with Codex. Rejection followed the edge back to `build-home`; Codex generated the photos and reviews ran again. The human rejected once more, asking for a detail view with specifications when clicking each bike. Claude added it, fixed findings from another Codex review, and reran the home and catalog reviews. The gate history preserves both rejections.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-gate.png">
+  <img src="docs/images/light-gate.png" alt="The merge gate history showing both human rejections and the final approval">
+</picture>
+
+4. **Inspect the files.** The Files tab opens the plan directly from its evidence link, alongside the graph.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/dark-files.png">
+  <img src="docs/images/light-files.png" alt="The Files tab showing the bike-shop plan alongside the completed graph">
+</picture>
+
+5. **Approve and merge.** The human finally approved. Claude merged the `site` branch into local `main`: **10 of 10 steps done**. There was no remote and nothing was pushed. The result has a home page, a filterable catalog, generated photos and a bike detail dialog.
+
+![The resulting bicycle-shop home page](docs/images/demo-site-home.png)
+
+![The resulting bicycle-shop catalog](docs/images/demo-site-catalog.png)
+
+The [full walkthrough](https://john2408.github.io/metaengineer-graph/guides/bike-shop-demo/) follows the saved [graph, state and event history](examples/bike-shop/graphs/) and [plan](examples/bike-shop/PLAN.md).
+
+## Quick start
+
+Requires **Node 20.19+ (20.x)**, npm, git, and at least one of `claude`, `codex` or `opencode` installed and logged in. To reproduce the demo’s assignments, install both Claude and Codex. The app’s quick buttons type CLI commands into a shell; install and authenticate those CLIs separately.
+
+```sh
+git clone https://github.com/john2408/metaengineer-graph.git
+cd metaengineer-graph
+npm ci && npm run build && npm start
+```
+
+Open the printed **tokenised URL**. The default address is `127.0.0.1:4410`; `PORT=4411 npm start` changes the port, and `PORT=0` selects a free one. On macOS the install script prepares node-pty’s prebuilt helper. Linux source builds need Python 3, make and a C++ compiler.
+
+Try the demo: `mg example` (or `bin/mg example` from this checkout), then select **Bike shop demo** in the app. Or click **Open the bike-shop example** on the home screen.
+
+Choose **New product**, connect its repositories and write the product rules. Open **New session**, enter a title, choose a template (or blank / existing graph), and start a shell or agent. **Create worktree** gives the session its own branch and working directory. Agents follow and evolve the graph with `mg`; at gates, inspect evidence and use **Approve** or **Reject**.
+
+## Concepts
+
+| Concept                            | Meaning                                                                                                                                                                                                                  |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Product                            | Rules, repository links, graphs and terminal sessions for one product. Monorepo means exactly one repo; multirepo allows one or more.                                                                                    |
+| Graph                              | Mermaid structure plus JSON metadata and state, with explicit review and rejection edges. The canvas updates as files change.                                                                                            |
+| Graph template                     | Reusable Mermaid plus `<id>.template.json`. Built-ins (`quick-task`, `bug-fix`, `feature`), product `templates/`, then linked repos’ `graph-templates/`; later sources override by id.                                   |
+| Session worktree                   | Optional isolated workspace under a repository’s `.worktrees/`. Reopen uses the same directory. Remove worktree checks changes and unpushed commits; explicit force bypasses checks. The branch is kept.                 |
+| Architecture graph                 | An overview of existing graphs; node links open the referenced work graphs.                                                                                                                                              |
+| Nodes, owners, harnesses and roles | A node belongs to an agent or human. Its agent names a CLI/harness such as `claude`, `codex` or `opencode`; its role describes work such as `implement`, `review` or `release`. Keep implementer and reviewer different. |
+| Human gates                        | UI decisions with optional comments. Agents open and wait on them, then follow the approved or rejected edge.                                                                                                            |
+| Evidence                           | Timestamped summaries with optional links and pass/fail results, attached to nodes. Gates show their own evidence and evidence from incoming steps.                                                                      |
+| Terminals linked to graphs         | Every terminal belongs to one graph; a graph can have several terminals. Selecting a terminal selects its graph. **Reopen** starts a replacement session on that graph and resumes the remembered harness.               |
+| Needs you bar                      | Waiting gates appear above the active terminal; expand **Details** for evidence and comments, or navigate between waiting gates.                                                                                         |
+| Skills                             | `graph-create`, `graph-run` and `graph-architecture` teach agents how to plan, execute and link graphs.                                                                                                                  |
+
+## mg CLI
+
+Run inside a product folder or a child folder, or pass `--product <dir>`.
+Add `--json` for structured output. Node commands resolve the graph from
+`--graph`, then `MG_GRAPH`, then `.current-graph`. Product terminals receive
+`MG_GRAPH`, `MG_SESSION` and `MG_PRODUCT`; marks, gate opens and evidence retain the session id.
+Outside a product folder, `mg` uses `MG_PRODUCT`; `--product` overrides it.
+`mg graph use` changes the shared fallback without changing terminal bindings.
+
+| Command                                                                                                                                  | Purpose                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `mg graph list`                                                                                                                          | List graphs.                                                                   |
+| `mg graph new <id> --title "<title>" [--kind work\|architecture] [--description "…"]`                                                    | Create a graph and set the shared current graph.                               |
+| `mg graph write <id> [--file <path> \| stdin]`                                                                                           | Replace validated Mermaid structure.                                           |
+| `mg graph show <id>`                                                                                                                     | Read structure and state.                                                      |
+| `mg graph use <id>`                                                                                                                      | Set the shared fallback graph.                                                 |
+| `mg template list`                                                                                                                       | List merged templates and their sources.                                       |
+| `mg template save <graph> [--id <id>] [--to product\|repo:<name>]`                                                                       | Save structure, title and description as a template (default: product).        |
+| `mg node set <node> [--graph <id>] [--owner agent\|human] [--agent <name>] [--role <role>] [--description "…"] [--links <graph-id,...>]` | Assign owner, agent, role, description and graph links.                        |
+| `mg evidence <node> "<summary>" [--link <url-or-path>] [--ok \| --fail] [--graph <id>]`                                                  | Append evidence and optional check result.                                     |
+| `mg mark <node> pending\|running\|done\|failed\|skipped [--graph <id>] [--note "…"]`                                                     | Update an agent step’s status.                                                 |
+| `mg gate open <node> [--graph <id>] [--note "…"]`                                                                                        | Request a human decision.                                                      |
+| `mg gate wait <node> [--graph <id>] [--timeout <seconds>]`                                                                               | Wait for a UI decision.                                                        |
+| `mg work list [--graph <id>] [--json]`                                                                                                   | List registered workers, outcomes, usage and warnings.                         |
+| `mg work check [--graph <id>] [--json]`                                                                                                  | Reconcile work, report stuck workers and enforce budgets; never launches work. |
+| `mg work stop <work-id> [--graph <id>]`                                                                                                  | Request a worker stop.                                                         |
+| `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                |
+| `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                            |
+
+`mg gate wait` blocks indefinitely unless `--timeout <seconds>` is supplied
+(decimal seconds are allowed). It returns the decision, optional comment and
+`decidedAt`; exit codes are **0 approved**, **3 rejected**, **4 timeout**.
+Bad input exits 1. Approval marks the gate done; rejection marks it failed.
+Reopening clears the previous decision. Human gates cannot be completed or
+skipped with `mg mark`; there is no CLI command to decide a gate.
+
+The `bin/mg` wrapper uses compiled code when available, TypeScript otherwise.
+Product terminals get it on `PATH`; from an external terminal, invoke
+`/path/to/metaengineer-graph/bin/mg` or add that `bin/` directory to `PATH`.
+
+## Storage layout
+
+`METAENGINEER_HOME` defaults to `~/metaengineer`. Set it to an absolute path to use another home.
+
+```text
+$METAENGINEER_HOME/<product>/
+  product.json                   # name, pattern, repository names and paths
+  AGENTS.md                      # product rules and mg/skill instructions
+  CLAUDE.md                      # @AGENTS.md
+  skills/<name>/SKILL.md          # shipped graph skills
+  .claude/skills/<name>/SKILL.md   # copies for Claude Code
+  repos/<name> -> <absolute path> # linked git repositories
+  .current-graph                 # shared fallback; MG_GRAPH takes precedence
+  graphs/<id>.mmd                # Mermaid structure
+  templates/<id>.mmd             # reusable structure (diamonds are human gates)
+  templates/<id>.template.json   # title, description, worktree, branchPrefix?, prompt?
+  graphs/<id>.json               # metadata, node state, evidence, latest decisions
+  graphs/<id>.events.jsonl       # append-only node and gate history
+  graphs/.<id>.lock              # per-graph mutation lock
+  sessions/<id>.json             # graph binding, harness, state, optional worktree
+  sessions/<id>.log              # saved PTY scrollback, capped at 1 MiB
+```
+
+Metadata writes use temporary files and rename; per-graph locks serialize mutations and recover stale locks after 10 seconds. State and history are separate file operations, so they are not a crash-atomic transaction. Repository links point to your real working directories.
+
+Templates default to `worktree: true` and branch prefix `work/`. Optional prompts expand
+`{{graph}}`, `{{product}}`, `{{worktree}}`, `{{branch}}` and `{{title}}` when a chosen
+harness starts; starting a shell sends no prompt. **Save as template** in Overview
+saves to the product. Template instances have fresh pending state.
+
+## Security model
+
+The server binds only to **127.0.0.1**. A random startup token protects every API request and app WebSocket. Host checks reject DNS rebinding; API requests with an Origin must match the app, and WebSockets require its exact Origin, including port. The UI stores the token in session storage and removes it from the URL. Development HMR also uses a startup-token HttpOnly, SameSite=Strict cookie.
+
+The read-only Files viewer resolves paths and symlinks within the product or registered repositories, hides `.git` and `node_modules`, and declines binary files or files over 1 MiB. Rendered Markdown is sanitised; scripts, event handlers and images are removed. Only humans decide gates through the UI. This is a workflow boundary: authenticated API clients are trusted, files are editable, and terminal commands run with your local permissions. Keep the startup token private and run trusted agents and commands.
+
+## Development
+
+```sh
+npm run dev        # local server with Vite HMR
+npm run typecheck  # TypeScript
+npm run lint       # ESLint
+npm run format     # Prettier check
+npm test           # Vitest
+npm run build      # compiled server/CLI and Vite frontend
+npm start          # run the build
+```
+
+Run all contribution gates with `npm run typecheck && npm run lint && npm run format && npm test && npm run build`. Tests use temporary homes and git repositories. After building, `node test/acceptance.mjs` exercises the server and CLI over HTTP and WebSocket; it does not automate the browser UI.
+
+Read the [documentation](https://john2408.github.io/metaengineer-graph/), [specification](SPEC.md), [contribution guide](CONTRIBUTING.md) and [release notes](docs/releases/v1.2.0.md).
+
+## License
+
+[Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [trademark terms](TRADEMARK.md).

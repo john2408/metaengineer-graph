@@ -1,0 +1,15 @@
+flowchart LR
+  plan[Plan pages & design] --> approve-plan{Approve plan?}
+  approve-plan -->|approved| scaffold[Scaffold static site]
+  approve-plan -->|rejected| plan
+  scaffold --> review-scaffold[Review scaffold]
+  review-scaffold -->|changes| scaffold
+  review-scaffold -->|pass| build-home[Build home + hero]
+  build-home --> review-home[Review home]
+  review-home -->|changes| build-home
+  review-home -->|pass| build-catalog[Build bike catalog]
+  build-catalog --> review-catalog[Review catalog]
+  review-catalog -->|changes| build-catalog
+  review-catalog -->|pass| approve-merge{Approve merge to main?}
+  approve-merge -->|approved| merge[Merge to main]
+  approve-merge -->|rejected| build-home

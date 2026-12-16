@@ -1,0 +1,49 @@
+#!/bin/sh
+# MetaEngineer Graph session wrapper for `codex`. It starts the real CLI with
+# this session's graph rule as developer instructions, so every request is
+# handled through the graph. A plain start (`codex`, no arguments) also gets
+# the session's first message, once. One-off runs (exec, review) and
+# management subcommands run untouched.
+case $0 in */*) mg_here=${0%/*} ;; *) mg_here=. ;; esac
+. "$mg_here/.mg-agent-lib.sh"
+real=$(mg_find_real codex) || {
+  echo "codex: command not found" >&2
+  exit 127
+}
+if [ -z "${MG_CODEX_INSTRUCTIONS:-}" ]; then
+  exec "$real" "$@"
+fi
+# Find the subcommand: skip options and the values of options that take one;
+# after `--` everything is the prompt (interactive).
+subcommand=
+skip=
+for arg in "$@"; do
+  if [ -n "$skip" ]; then
+    skip=
+    continue
+  fi
+  case $arg in
+    --) break ;;
+    -m | --model | -c | --config | -p | --profile | -s | --sandbox | \
+      -a | --ask-for-approval | -C | --cd | -i | --image | --add-dir | \
+      --enable | --disable | --local-provider)
+      skip=1
+      ;;
+    -*) ;;
+    *)
+      subcommand=$arg
+      break
+      ;;
+  esac
+done
+case $subcommand in
+  exec | e | review | login | logout | mcp | mcp-server | app-server | \
+    apply | a | completion | sandbox | debug | help | features | cloud)
+    exec "$real" "$@"
+    ;;
+esac
+rule="developer_instructions=$MG_CODEX_INSTRUCTIONS"
+if [ "$#" -eq 0 ] && prompt=$(mg_claim_prompt); then
+  exec "$real" -c "$rule" "$(mg_as_prompt "$prompt")"
+fi
+exec "$real" -c "$rule" "$@"

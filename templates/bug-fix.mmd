@@ -1,0 +1,8 @@
+flowchart TB
+reproduce[Reproduce] --> root-cause[Find root cause]
+root-cause --> fix[Fix]
+fix --> review[Independent review]
+review --> approve{Human approve}
+review -->|changes| fix
+approve -->|rejected| fix
+approve -->|approved| merge[Merge]

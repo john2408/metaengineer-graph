@@ -1,0 +1,13 @@
+.worktrees/
+node_modules/
+dist/
+.tmp-tests/
+coverage/
+*.tsbuildinfo
+.env*.local
+.env
+.tmp-shots/
+
+# Session shells must never write history here
+bin/shell/**/.zsh_history
+bin/shell/**/.zcompdump*

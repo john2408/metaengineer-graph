@@ -1,0 +1,5 @@
+{"type": "thread.started", "thread_id": "00000000-0000-4000-8000-000000000003"}
+{"type": "turn.started"}
+{"type": "item.completed", "item": {"id": "item_2", "type": "agent_message", "text": "I\u2019ll read a.txt.\n"}}
+{"type": "item.completed", "item": {"id": "item_4", "type": "agent_message", "text": "VERDICT: GO abc1234"}}
+{"type": "turn.completed", "usage": {"input_tokens": 55693, "cached_input_tokens": 27354, "cache_write_input_tokens": 0, "output_tokens": 137, "reasoning_output_tokens": 44}}

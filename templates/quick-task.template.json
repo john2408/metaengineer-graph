@@ -1,0 +1,6 @@
+{
+  "title": "Quick task",
+  "description": "Do a small task, review it, then ask for human approval.",
+  "worktree": true,
+  "prompt": "Work on {{title}} in {{worktree}}. The product is {{product}} and the graph is {{graph}}. Read {{product}}/AGENTS.md and {{product}}/skills/graph-run/SKILL.md. Follow the graph using mg, evolve it as needed, delegate independent review, and wait for human gates."
+}
