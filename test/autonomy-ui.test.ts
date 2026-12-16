@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Autonomy, Graph } from '../src/core/types.js';
 import type { WorkView } from '../src/server/api.js';
 import { AutonomySwitch, AutonomyChip } from '../src/web/inspector/Autonomy.js';
+import { GraphHeading } from '../src/web/graph/GraphHeading.js';
 import { WorkspaceRail } from '../src/web/rail/WorkspaceRail.js';
 import { Inspector } from '../src/web/Inspector.js';
 import { request } from '../src/web/api.js';
@@ -133,8 +134,8 @@ it('posts off without stopping running workers', async () => {
 it.each([
   [412000, 0, '412k of 2M tokens'],
   [412000, 1, '≥ 412k tokens · +1 run unknown'],
-  [0, 1, 'tokens unknown'],
-  [0, 2, 'tokens unknown'],
+  [0, 1, 'tokens unknown (1 run)'],
+  [0, 2, 'tokens unknown (2 runs)'],
 ])(
   'shows honest token usage (%i, %i)',
   async (tokens, tokensUnknownRuns, text) => {
@@ -201,7 +202,9 @@ it.each([
     'Stopped: 2.0M of 2M tokens measured · +1 run unknown',
   ],
   ['runMinutes budget exhausted', 'Stopped: 120 of 120 min used'],
-  ['Stopped in the app', 'Stopped: Stopped in the app'],
+  ['Stopped in the app', 'Stopped in the app'],
+  ['sToPpEd in the app', 'sToPpEd in the app'],
+  ['Manual cancellation', 'Stopped: Manual cancellation'],
 ])('shows stopped reason %s', async (stoppedReason, text) => {
   await render(
     createElement(AutonomyChip, {
@@ -222,6 +225,78 @@ it.each([
   );
   expect(container.textContent).toBe(text);
   expect(container.querySelector('button')).toBeNull();
+});
+it('keeps Stop available after a budget stop with running workers', async () => {
+  const onRefresh = vi.fn();
+  vi.mocked(request).mockResolvedValue(autonomy());
+  await render(
+    createElement(AutonomyChip, {
+      autonomy: autonomy({
+        since: ts,
+        stoppedReason: 'runMinutes budget exhausted',
+        used: { minutes: 120, tokens: 0, tokensUnknownRuns: 0, workers: 2 },
+      }),
+      work: [row(), row({ id: 'w-2' }), row({ result: 'delivered' })],
+      graphPath,
+      onRefresh,
+    }),
+  );
+  expect(container.querySelector('.autonomy-chip > span')!.textContent).toBe(
+    'Stopped: 120 of 120 min used · 2 agents still running',
+  );
+  const stop = container.querySelector('button');
+  expect(stop?.textContent).toBe('Stop');
+  await act(async () => stop!.click());
+  expect(request).toHaveBeenCalledWith(graphPath + '/autonomy/stop', {});
+  expect(onRefresh).toHaveBeenCalledOnce();
+});
+it.each(['queued', 'running'] as const)(
+  'shows Stop for a %s row without a stopped reason or prior autonomy run',
+  async (result) => {
+    await render(
+      createElement(AutonomyChip, {
+        autonomy: autonomy(),
+        work: [row({ result }), row({ result: 'stopped' })],
+        graphPath,
+        onRefresh: vi.fn(),
+      }),
+    );
+    expect(container.querySelector('.autonomy-chip > span')?.textContent).toBe(
+      '1 agent still running',
+    );
+    expect(container.querySelector('button')?.textContent).toBe('Stop');
+  },
+);
+it('shows the heading chip with Stop instead of the working pill for queued work when autonomy was never on', async () => {
+  await render(
+    createElement(GraphHeading, {
+      graph,
+      sessions: [
+        {
+          id: 'session-1',
+          graphId: graph.id,
+          title: 'Working session',
+          harness: 'fake',
+          createdAt: ts,
+          lastActiveAt: ts,
+          state: 'live',
+          activity: { ts, type: 'mark', status: 'running', by: 'mg' },
+        },
+      ],
+      workView: {
+        autonomy: autonomy(),
+        work: [row({ result: 'queued', startedAt: undefined })],
+      },
+      graphPath,
+      onWorkChange: vi.fn(),
+    }),
+  );
+  expect(container.querySelector('.autonomy-chip button')?.textContent).toBe(
+    'Stop',
+  );
+  expect(
+    container.querySelector('.working-pill:not(.autonomy-chip)'),
+  ).toBeNull();
 });
 it('hides the chip when never on', async () => {
   await render(

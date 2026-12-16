@@ -1,4 +1,8 @@
-import { AutonomyChip, type WorkControls } from '../inspector/Autonomy.js';
+import {
+  AutonomyChip,
+  showAutonomyChip,
+  type WorkControls,
+} from '../inspector/Autonomy.js';
 import type { Graph, SessionWithActivity } from '../../core/types.js';
 import { progress } from './presentation.js';
 export function GraphHeading({
@@ -56,11 +60,7 @@ export function GraphHeading({
           </span>
         </div>
       </div>
-      {workView &&
-      graphPath &&
-      onWorkChange &&
-      (workView.autonomy.on ||
-        (workView.autonomy.since && workView.autonomy.stoppedReason)) ? (
+      {workView && graphPath && onWorkChange && showAutonomyChip(workView) ? (
         <AutonomyChip
           key={graphPath}
           {...workView}

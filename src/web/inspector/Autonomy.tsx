@@ -103,6 +103,14 @@ export function AutonomySwitch({
   );
 }
 
+export function showAutonomyChip({ autonomy, work }: WorkView): boolean {
+  return (
+    autonomy.on ||
+    !!(autonomy.since && autonomy.stoppedReason) ||
+    work.some((row) => row.result === 'queued' || row.result === 'running')
+  );
+}
+
 export function AutonomyChip({
   autonomy,
   work,
@@ -111,7 +119,10 @@ export function AutonomyChip({
 }: ControlProps & { work: WorkView['work'] }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  if (!autonomy.on && !(autonomy.since && autonomy.stoppedReason)) return null;
+  const live = work.filter(
+    (row) => row.result === 'queued' || row.result === 'running',
+  ).length;
+  if (!showAutonomyChip({ autonomy, work })) return null;
   const { used, budget } = autonomy;
   // Only the server accounts completed runs with unknown token usage.
   const unknown = used.tokensUnknownRuns;
@@ -122,13 +133,20 @@ export function AutonomyChip({
     text = `Autonomous · ${compactNumber(used.minutes)} of ${compactNumber(budget.runMinutes)} min · ${running} of ${budget.parallel} agents${tokens ? ` · ${tokens}` : ''}`;
   } else {
     const reason = autonomy.stoppedReason;
-    text = `Stopped: ${
-      reason === 'tokens budget exhausted'
-        ? `${compactNumber(used.tokens, true)} of ${compactNumber(budget.tokens)} tokens measured${unknown ? ` · ${unknownRuns(unknown)}` : ''}`
-        : reason === 'runMinutes budget exhausted'
-          ? `${compactNumber(used.minutes)} of ${compactNumber(budget.runMinutes)} min used`
-          : reason
-    }`;
+    text = reason
+      ? /^stopped/i.test(reason)
+        ? reason
+        : `Stopped: ${
+            reason === 'tokens budget exhausted'
+              ? `${compactNumber(used.tokens, true)} of ${compactNumber(budget.tokens)} tokens measured${unknown ? ` · ${unknownRuns(unknown)}` : ''}`
+              : reason === 'runMinutes budget exhausted'
+                ? `${compactNumber(used.minutes)} of ${compactNumber(budget.runMinutes)} min used`
+                : reason
+          }`
+      : '';
+    if (live) {
+      text += `${text ? ' · ' : ''}${live} ${live === 1 ? 'agent' : 'agents'} still running`;
+    }
   }
   async function stop() {
     setPending(true);
@@ -145,7 +163,7 @@ export function AutonomyChip({
   return (
     <span className="working-pill autonomy-chip">
       <span>{text}</span>
-      {autonomy.on && (
+      {(autonomy.on || live > 0) && (
         <button
           className="quiet"
           disabled={pending}

@@ -24,7 +24,7 @@ export function tokenUsage(
     const lowerBound = Math.floor(tokens / step) * step;
     return tokens > 0
       ? `≥ ${compactNumber(lowerBound)} tokens · ${unknownRuns(unknown)}`
-      : 'tokens unknown';
+      : `tokens unknown (${unknown} ${unknown === 1 ? 'run' : 'runs'})`;
   }
   return tokens > 0
     ? `${compactNumber(tokens)} of ${compactNumber(limit)} tokens`

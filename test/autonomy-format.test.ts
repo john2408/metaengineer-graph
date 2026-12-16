@@ -8,7 +8,8 @@ it('formats limits and measured usage compactly', () => {
 });
 
 it('formats unknown tokens as unknown or a lower bound, never zero', () => {
-  expect(tokenUsage(0, 2000000, 1)).toBe('tokens unknown');
+  expect(tokenUsage(0, 2000000, 1)).toBe('tokens unknown (1 run)');
+  expect(tokenUsage(0, 2000000, 3)).toBe('tokens unknown (3 runs)');
   expect(tokenUsage(412000, 2000000, 1)).toBe('≥ 412k tokens · +1 run unknown');
   expect(tokenUsage(412000, 2000000, 2)).toBe(
     '≥ 412k tokens · +2 runs unknown',
