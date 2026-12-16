@@ -42,6 +42,7 @@ import {
 } from '../core/graphs.js';
 import {
   gateNotification,
+  swarmNotification,
   resumeCommand,
   shouldNotifyGate,
   terminalEnv,
@@ -816,41 +817,96 @@ export function terminals(home: string) {
       node: string,
       decision: Decision,
     ) {
-      for (const active of sessions.values()) {
-        if (active.product !== product || !active.process) continue;
-        let foreground = '';
-        try {
-          foreground = active.process.process;
-        } catch {
-          // An exited PTY or unknown foreground must never receive input.
-          continue;
-        }
-        if (!shouldNotifyGate(active.meta, graphId, foreground)) continue;
-        const data = gateNotification(node, decision);
-        try {
-          this.input(active, data);
-        } catch {
-          // A PTY can exit between foreground inspection and the write.
-          continue;
-        }
-        // Enter goes separately: agent TUIs treat one burst as a paste and
-        // would insert a newline instead of submitting.
-        setTimeout(() => {
-          try {
-            this.input(active, '\r');
-          } catch {
-            // Exited meanwhile; nothing to submit.
-          }
-        }, 150);
+      const data = gateNotification(node, decision);
+      for (const session of this.notifyAgents(product, graphId, data))
         appendEvent(productDir(home, product), graphId, {
           ts: new Date().toISOString(),
           node,
-          session: active.meta.id,
+          session,
           type: 'gate-notified',
           by: 'ui',
           note: data,
         });
+    },
+    prepareSwarmNotification(product: string, graphId: string) {
+      // The node-pty foreground getter can consult the OS. Snapshot it before
+      // the launcher takes the graph lock; recipient selection below is pure.
+      const candidates = [...sessions.values()].flatMap((active) => {
+        if (active.product !== product || !active.process) return [];
+        try {
+          return [
+            {
+              active,
+              process: active.process,
+              foreground: active.process.process,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      });
+      return {
+        recipients: () =>
+          candidates
+            .filter(
+              ({ active, process, foreground }) =>
+                active.process === process &&
+                shouldNotifyGate(active.meta, graphId, foreground),
+            )
+            .map(({ active }) => active.meta.id),
+        send: (
+          node: string,
+          counts: { delivered: number; failed: number },
+          recipients: string[],
+        ) => {
+          this.notifyAgents(
+            product,
+            graphId,
+            swarmNotification(node, counts),
+            recipients,
+          );
+        },
+      };
+    },
+    notifyAgents(
+      product: string,
+      graphId: string,
+      data: string,
+      recipients?: string[],
+    ) {
+      const notified: string[] = [];
+      for (const active of sessions.values()) {
+        if (recipients && !recipients.includes(active.meta.id)) continue;
+        const eligible = () => {
+          if (active.product !== product || !active.process) return false;
+          try {
+            return shouldNotifyGate(
+              active.meta,
+              graphId,
+              active.process.process,
+            );
+          } catch {
+            return false;
+          }
+        };
+        if (!eligible()) continue;
+        try {
+          this.input(active, data);
+        } catch {
+          continue;
+        }
+        // Enter separately for agent TUIs; recheck so a returned shell gets no input.
+        setTimeout(() => {
+          if (!eligible()) return;
+          try {
+            this.input(active, '\r');
+          } catch {
+            /* PTY exited between inspection and write. */
+          }
+        }, 150);
+        notified.push(active.meta.id);
       }
+      return notified;
     },
     inspect(product: string, id: string) {
       const active = get(product, id);

@@ -19,7 +19,8 @@
     "lint": "eslint .",
     "format": "prettier --check .",
     "test": "vitest run",
-    "postinstall": "node scripts/prepare-pty.mjs"
+    "postinstall": "node scripts/prepare-pty.mjs",
+    "demo:swarm": "node scripts/demo-swarm.mjs"
   },
   "dependencies": {
     "@dagrejs/dagre": "^3.1.3",

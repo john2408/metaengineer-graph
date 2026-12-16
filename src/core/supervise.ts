@@ -395,6 +395,7 @@ function lost(
       harness: row.harness,
       model: row.model,
       brief: row.brief,
+      paths: row.paths,
       repo: row.repo,
       branchPrefix: row.branchPrefix,
       sandboxed: row.sandboxed,

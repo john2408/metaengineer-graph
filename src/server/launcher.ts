@@ -5,10 +5,11 @@ import {
   type ChildProcess,
 } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { atomicWrite, isMissing, safePath, writeJson } from '../core/files.js';
+import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
 import type { HarnessAdapter } from '../core/harnesses/types.js';
@@ -55,6 +56,18 @@ interface LauncherOptions {
   intervalMs?: number;
   shimPath?: string;
   startupToken?: string;
+  /** Snapshot foreground processes outside the lock; recipients() is memory-only. */
+  prepareSwarmNotification?: (
+    product: string,
+    graph: string,
+  ) => {
+    recipients: () => string[];
+    send: (
+      node: string,
+      counts: { delivered: number; failed: number },
+      recipients: string[],
+    ) => void;
+  };
   /** Limit for one `git worktree add` (default 120 s, as before). */
   checkoutTimeoutMs?: number;
 }
@@ -243,14 +256,19 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // Fetch/checkout/version checks can outlast the remaining active-time budget.
     // Every readiness check, especially the final spawn lock, accrues and enforces it.
     accountBudgetsLocked(dir, graph, Date.now());
+    const rows = listWork(dir, graphId);
+    const running = rows.filter((r) => r.result === 'running');
+    const swarm = graph.nodes[row.node]?.swarm;
+    // Swarm invariant 3: both budgets are checked in the final spawn lock.
+    if (swarm && running.filter((r) => r.node === row.node).length >= swarm.max)
+      return undefined;
     // Invariant 10: recheck on disk under the graph lock, including queued state.
     if (
       row.result !== 'queued' ||
-      !!duplicateOf(row, listWork(dir, graphId)) ||
+      !!duplicateOf(row, rows) ||
       !graph.autonomy?.on ||
       graph.archivedAt ||
-      listWork(dir, graphId).filter((r) => r.result === 'running').length >=
-        graph.autonomy.budget.parallel
+      running.length >= graph.autonomy.budget.parallel
     )
       return undefined;
     const adapter = getHarness(row.harness, {
@@ -567,6 +585,56 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       }
     });
   }
+  function notifyFinished(dir: string, graphId: string) {
+    const notifier = options.prepareSwarmNotification?.(basename(dir), graphId);
+    if (!notifier) return;
+    const notices = withGraphLock(dir, graphId, () => {
+      const pending: {
+        node: string;
+        counts: { delivered: number; failed: number };
+        recipients: string[];
+      }[] = [];
+      const graph = readGraph(dir, graphId),
+        rows = listWork(dir, graphId);
+      for (const [node, state] of Object.entries(graph.nodes)) {
+        if (!state.swarm) continue;
+        const items = swarmItems(rows, node);
+        if (!items.length || !items.every((i) => i.finished)) continue;
+        const key = `${node}:${items
+          .map((i) => i.current.id)
+          .sort()
+          .join(',')}`;
+        if (
+          graph.events.some(
+            (e) =>
+              e.type === 'swarm-notified' && e.node === node && e.note === key,
+          )
+        )
+          continue;
+        const delivered = items.filter(
+          (i) => i.current.result === 'delivered',
+        ).length;
+        const recipients = notifier.recipients();
+        if (!recipients.length) continue;
+        // Claim before any PTY write: a crash may lose a notice, never repeat it.
+        appendEvent(dir, graphId, {
+          ts: new Date().toISOString(),
+          type: 'swarm-notified',
+          by: 'launcher',
+          node,
+          note: key,
+        });
+        pending.push({
+          node,
+          counts: { delivered, failed: items.length - delivered },
+          recipients,
+        });
+      }
+      return pending;
+    });
+    for (const { node, counts, recipients } of notices)
+      notifier.send(node, counts, recipients);
+  }
   // Public for deterministic offline tests. A timer tick never escapes an error,
   // and overlapping calls on this launcher cannot launch the same queue twice.
   async function runTick() {
@@ -625,6 +693,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
           (r) => r.result === 'queued',
         ))
           await launch(dir, graphId, row.id);
+        notifyFinished(dir, graphId);
       } catch {
         /* Retry next tick. */
       }

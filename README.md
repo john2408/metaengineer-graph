@@ -171,3 +171,47 @@ Read the [documentation](https://john2408.github.io/metaengineer-graph/), [speci
 ## License
 
 [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [trademark terms](TRADEMARK.md).
+
+### Swarm (autonomous mode, Phase A)
+
+Fan out an agent node into independent worktree branches. An items file inside
+its product is a JSON array of `{ id, title, brief, paths? }` (at most 100 items).
+
+```sh
+mg node set work-items --swarm --items file:swarm-items.json --harnesses fake --max 3
+mg swarm start work-items
+mg swarm wait work-items --timeout 120
+mg swarm collect work-items --json
+mg swarm redo work-items --items item-02 --note "Address the feedback"
+```
+
+Each command accepts `--graph <id>` and `--json`. Start queues only items with no
+previous implement rows; repeat calls skip them. You may edit the items file
+after starting: an added item gets its round-1 row on the next start, while
+existing items are never re-queued. Removing an item keeps its rows and it still
+appears in collect. Redo advances only named,
+finished items to their next round. The current row is the latest row in the
+highest round, including a supervisor retry in that same round. Finished means
+that row is delivered, failed or stopped and no row of the item is still queued
+or running. Wait exits 0 for all delivered, 5 for finished with failures/stops,
+4 for timeout, and 1 for an error. Collect is read-only and reports unknown token
+usage explicitly.
+
+Only the server launcher starts workers, while autonomy is on and within both
+the graph's parallel budget and the node's maximum. In Phase A, collect the
+branches and use the graph's **existing human gate** before an ordinary merge.
+Swarm commands never merge or operate a gate.
+
+Try the [offline swarm demo](examples/swarm-demo/README.md), with no API key:
+
+```sh
+npm run demo:swarm
+```
+
+After `npm ci`, the demo can run from sources with `tsx`; `npm run build` is
+optional. It uses the built server and CLI when both are available and needs no
+UI build.
+
+The script uses a temporary home, enables autonomy through the authenticated UI
+API, runs three fake workers, then stops at `approve: waiting_human`. It leaves
+the home in place and prints how to open it in the app for human approval.

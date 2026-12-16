@@ -119,3 +119,33 @@ it('explains missing git before creating a product or repository', () => {
   expect(() => installExample(f.home, 'bike-shop')).toThrow(/Git is required/);
   expect(existsSync(f.home)).toBe(false);
 });
+
+it('installs the offline swarm demo without overwriting products or repos', () => {
+  const product = installExample(f.home, 'swarm-demo');
+  const dir = join(f.home, product.id);
+  expect(currentGraph(dir)).toBe('swarm-demo');
+  const graph = readGraph(dir, 'swarm-demo');
+  expect(graph.nodes['work-items'].swarm).toMatchObject({
+    items: 'file:swarm-items.json',
+    harnesses: ['fake'],
+    max: 3,
+  });
+  expect(graph.nodes.approve).toMatchObject({
+    owner: 'human',
+    status: 'pending',
+  });
+  expect(
+    JSON.parse(readFileSync(join(dir, 'swarm-items.json'), 'utf8')),
+  ).toHaveLength(3);
+  expect(existsSync(join(product.repos[0].path, 'index.html'))).toBe(true);
+  const before = readFileSync(join(dir, 'product.json'), 'utf8');
+  expect(() => installExample(f.home, 'swarm-demo')).toThrow(/already exists/);
+  expect(readFileSync(join(dir, 'product.json'), 'utf8')).toBe(before);
+  expect(() =>
+    installExample(f.home, 'swarm-demo', {
+      id: 'other',
+      repoDir: product.repos[0].path,
+    }),
+  ).toThrow(/already exists/);
+  expect(existsSync(join(f.home, 'other'))).toBe(false);
+});

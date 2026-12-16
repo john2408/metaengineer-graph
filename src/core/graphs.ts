@@ -17,7 +17,8 @@ import {
   writeJson,
 } from './files.js';
 import { withGraphLock } from './lock.js';
-import { assertNoLiveWork } from './work.js';
+import { validateSwarm } from './swarm.js';
+import { assertNoLiveWork, liveWork } from './work.js';
 import { parseGraph, parseNodes } from './mermaid.js';
 import { readProduct } from './products.js';
 import {
@@ -297,7 +298,29 @@ export function setNode(
           readGraph(dir, link);
         }
       }
-      Object.assign(node, patch);
+      if (
+        patch.swarm !== undefined ||
+        (patch.owner === 'human' && node.swarm)
+      ) {
+        const live = liveWork(dir, graph.id).filter((r) => r.node === id);
+        if (live.length)
+          throw new Error(
+            `Stop the ${live.length} running agent${live.length === 1 ? '' : 's'} first`,
+          );
+      }
+      const swarm =
+        patch.swarm === null
+          ? undefined
+          : patch.swarm === undefined
+            ? node.swarm
+            : validateSwarm(dir, id, patch.swarm);
+      if (swarm && (patch.owner ?? node.owner) !== 'agent')
+        throw new Error('Swarm nodes must be agent-owned');
+      const { swarm: _swarm, ...fields } = patch;
+      void _swarm;
+      Object.assign(node, fields);
+      if (swarm) node.swarm = swarm;
+      else delete node.swarm;
     },
     'node_set',
   );
@@ -437,6 +460,24 @@ export function appendEvent(dir: string, id: string, event: GraphEvent) {
     graphPath(dir, id, 'events.jsonl'),
     `${JSON.stringify(event)}\n`,
     { mode: 0o600 },
+  );
+}
+/** Caller holds the graph lock. Publish a whole batch or leave the log unchanged. */
+export function appendEventsAtomic(
+  dir: string,
+  id: string,
+  events: GraphEvent[],
+) {
+  const path = graphPath(dir, id, 'events.jsonl');
+  let previous = '';
+  try {
+    previous = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  atomicWrite(
+    path,
+    previous + events.map((event) => `${JSON.stringify(event)}\n`).join(''),
   );
 }
 export function readEvents(dir: string, id: string): GraphEvent[] {

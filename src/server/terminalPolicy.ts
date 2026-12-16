@@ -52,3 +52,10 @@ export function terminalEnv(
     ),
   );
 }
+
+export function swarmNotification(
+  node: string,
+  counts: { delivered: number; failed: number },
+): string {
+  return `Swarm ${node} finished: ${counts.delivered} delivered, ${counts.failed} failed. Run: mg swarm collect ${node} --json, then continue the graph.`;
+}

@@ -607,3 +607,54 @@ At the run-minute or token limit, autonomy switches off without killing running
 workers. Budget events report 50/80/100 percent once per autonomy period. Duplicate
 live rows are reported once; the launcher only starts the oldest by createdAt, then
 id. Products without a work directory need no migration.
+
+#### Swarm
+
+An agent-owned node may have `swarm: { items, harnesses, reviewer?, max,
+branchPrefix, repo? }`. Configure it with `mg node set <node> --swarm
+--items file:<relative-path> --harnesses fake [--reviewer r] [--max 3]
+[--branch-prefix swarm/<node>/] [--repo name]`; remove it with `--no-swarm`.
+Queued or running work prevents changing or removing the configuration. Files
+stay inside the product, without symlink traversal. Inbox sources arrive later.
+The JSON items array contains at most 100 unique `{ id, title, brief, paths? }`
+objects. Harnesses are assigned by the item's file index, round-robin.
+
+- `mg swarm start <node>` queues round 1 only for items without any implement
+  row. Repeating start skips existing items, including those in later rounds.
+  The items file may change after start: newly added items get round-1 rows on
+  the next start; existing items are never re-queued. Removing an item preserves
+  its rows and it still appears in collect.
+- `mg swarm redo <node> --items a,b [--note "…"]` queues the next round only for
+  the named finished items. A duplicate, unknown, unstarted or unfinished item
+  refuses the entire batch. Notes are limited to 16,384 characters.
+- `mg swarm wait <node> [--timeout <seconds>]` polls once per second: exit **0**
+  when every current row delivered, **5** when all finished but any failed or
+  stopped, **4** on timeout, **1** for an error (including no started items).
+- `mg swarm collect <node>` reads current rows, branches, worktrees, commits,
+  summaries and usage. It writes nothing and never reapplies evidence or usage.
+  Unknown token runs remain explicit. All commands support `--graph` and `--json`.
+
+A row belongs to node N and item I only when its node is N, item is I, and kind
+is `implement`. Its current round is the highest round among those rows; no rows
+means no round yet. The current row is the latest by `createdAt`, then id, in
+that round; a supervisor's same-round `retryOf` supersedes the lost row. An item
+is finished when its current row is delivered, failed or stopped and **none** of
+its rows in any round is queued or running. Wait and completion notices consider
+all items with rows, including items subsequently removed from the file.
+
+The existing launcher is the only spawn path. It checks both the graph's
+parallel budget and the node's `swarm.max` under the spawn lock. Start and redo
+queue even with autonomy off; the launcher starts them when autonomous mode is on.
+Workers cannot run start, redo or node set. A finished swarm can wake a live lead
+agent using the gate notification foreground rules; a `swarm-notified` event
+claims the node plus sorted current-row ids under the graph lock before sending
+outside the lock, so a restart does not repeat it. No eligible recipient means
+no claim and a later tick retries; a crash after the claim may lose the notice.
+
+**Phase A:** swarm commands never merge, open, decide or wait on a gate. The lead
+collects the branches and uses the graph's existing human gate (evidence and
+Approve/Reject in the UI) before an ordinary merge. Per-item review, join records,
+`mg merge` and inbox items are later slices. `npm run demo:swarm` demonstrates
+three offline fake workers and stops at this human gate. After `npm ci`, it can
+run from sources with `tsx`; `npm run build` is optional. The demo uses the built
+server and CLI when both are available and needs no UI build.

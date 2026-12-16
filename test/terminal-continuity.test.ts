@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fixture } from './helpers.js';
+import { withGraphLock } from '../src/core/lock.js';
 import { createProduct } from '../src/core/products.js';
 import { readJson, writeJson } from '../src/core/files.js';
 import {
@@ -885,4 +886,66 @@ it('refuses a graph delete before touching anything when any session would lose 
   expect(existsSync(join(dir, 'graphs', 'work.mmd'))).toBe(true);
   expect(registry.deleteGraph('demo', 'work', true).sessions).toHaveLength(2);
   expect(existsSync(dirty.worktree!.path)).toBe(false);
+});
+
+it('swarm notices share gate delivery rules, including a foreground change before Enter', async () => {
+  vi.useFakeTimers();
+  try {
+    const dir = join(f.home, 'demo');
+    createGraph(dir, 'other', { title: 'Other' });
+    const checks: { proc: ReturnType<typeof spawn>; notify: boolean }[] = [];
+    for (const foreground of [
+      'claude',
+      'codex',
+      'zsh',
+      'unknown',
+      'exited',
+      'other',
+    ]) {
+      const session = registry.create('demo', {
+        graphId: foreground === 'other' ? 'other' : 'work',
+      });
+      const proc = vi.mocked(spawn).mock.results.at(-1)!.value;
+      proc.process = ['other', 'exited'].includes(foreground)
+        ? 'claude'
+        : foreground;
+      if (foreground === 'exited') endSession(session.id);
+      checks.push({ proc, notify: ['claude', 'codex'].includes(foreground) });
+    }
+    let foregroundReads = 0;
+    Object.defineProperty(checks[0].proc, 'process', {
+      get() {
+        foregroundReads++;
+        if (existsSync(join(dir, 'graphs/.work.lock')))
+          throw new Error('Foreground lookup under graph lock');
+        return 'claude';
+      },
+      configurable: true,
+    });
+    const notice = registry.prepareSwarmNotification('demo', 'work');
+    const readsBeforeLock = foregroundReads;
+    const recipients = withGraphLock(dir, 'work', () => notice.recipients());
+    expect(recipients).toHaveLength(2);
+    expect(foregroundReads).toBe(readsBeforeLock);
+    for (const { proc } of checks) expect(proc.write).not.toHaveBeenCalled();
+    // A newly eligible session cannot receive a notice claimed for others.
+    Object.defineProperty(checks[2].proc, 'process', { value: 'claude' });
+    notice.send('a', { delivered: 3, failed: 0 }, recipients);
+    for (const { proc, notify } of checks) {
+      if (notify)
+        expect(proc.write).toHaveBeenCalledExactlyOnceWith(
+          'Swarm a finished: 3 delivered, 0 failed. Run: mg swarm collect a --json, then continue the graph.',
+        );
+      else expect(proc.write).not.toHaveBeenCalled();
+    }
+    Object.defineProperty(checks[0].proc, 'process', {
+      value: 'zsh',
+      configurable: true,
+    });
+    await vi.advanceTimersByTimeAsync(150);
+    expect(checks[0].proc.write).toHaveBeenCalledTimes(1);
+    expect(checks[1].proc.write).toHaveBeenLastCalledWith('\r');
+  } finally {
+    vi.useRealTimers();
+  }
 });

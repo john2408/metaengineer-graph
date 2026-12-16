@@ -300,7 +300,11 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
     server.close();
     throw error;
   }
-  const launcher = createLauncher(home, { startupToken: token });
+  const launcher = createLauncher(home, {
+    startupToken: token,
+    prepareSwarmNotification: (product, graph) =>
+      ptys.prepareSwarmNotification(product, graph),
+  });
   launcher.start();
   const autonomyCheck = setInterval(() => checkAll(home), 30_000);
   autonomyCheck.unref();

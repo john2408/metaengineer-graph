@@ -1,0 +1,30 @@
+{
+  "id": "swarm-demo",
+  "title": "Offline swarm demo",
+  "description": "Three independent branches, one existing human gate.",
+  "kind": "work",
+  "updatedAt": "2026-12-16T00:00:00.000Z",
+  "nodes": {
+    "plan": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    },
+    "work-items": {
+      "owner": "agent",
+      "status": "pending",
+      "updatedAt": "2026-12-16T00:00:00.000Z",
+      "swarm": {
+        "items": "file:swarm-items.json",
+        "harnesses": ["fake"],
+        "max": 3,
+        "branchPrefix": "swarm/work-items/"
+      }
+    },
+    "approve": {
+      "owner": "human",
+      "status": "pending",
+      "updatedAt": "2026-12-16T00:00:00.000Z"
+    }
+  }
+}
