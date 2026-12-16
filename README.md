@@ -186,7 +186,10 @@ mg swarm redo work-items --items item-02 --note "Address the feedback"
 ```
 
 Each command accepts `--graph <id>` and `--json`. Start queues only items with no
-previous implement rows; repeat calls skip them. Redo advances only named,
+previous implement rows; repeat calls skip them. You may edit the items file
+after starting: an added item gets its round-1 row on the next start, while
+existing items are never re-queued. Removing an item keeps its rows and it still
+appears in collect. Redo advances only named,
 finished items to their next round. The current row is the latest row in the
 highest round, including a supervisor retry in that same round. Finished means
 that row is delivered, failed or stopped and no row of the item is still queued

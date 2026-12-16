@@ -56,12 +56,18 @@ interface LauncherOptions {
   intervalMs?: number;
   shimPath?: string;
   startupToken?: string;
-  notifySwarm?: (
+  /** Snapshot foreground processes outside the lock; recipients() is memory-only. */
+  prepareSwarmNotification?: (
     product: string,
     graph: string,
-    node: string,
-    counts: { delivered: number; failed: number },
-  ) => boolean;
+  ) => {
+    recipients: () => string[];
+    send: (
+      node: string,
+      counts: { delivered: number; failed: number },
+      recipients: string[],
+    ) => void;
+  };
   /** Limit for one `git worktree add` (default 120 s, as before). */
   checkoutTimeoutMs?: number;
 }
@@ -580,8 +586,14 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     });
   }
   function notifyFinished(dir: string, graphId: string) {
-    if (!options.notifySwarm) return;
-    withGraphLock(dir, graphId, () => {
+    const notifier = options.prepareSwarmNotification?.(basename(dir), graphId);
+    if (!notifier) return;
+    const notices = withGraphLock(dir, graphId, () => {
+      const pending: {
+        node: string;
+        counts: { delivered: number; failed: number };
+        recipients: string[];
+      }[] = [];
       const graph = readGraph(dir, graphId),
         rows = listWork(dir, graphId);
       for (const [node, state] of Object.entries(graph.nodes)) {
@@ -602,21 +614,26 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         const delivered = items.filter(
           (i) => i.current.result === 'delivered',
         ).length;
-        if (
-          options.notifySwarm!(basename(dir), graphId, node, {
-            delivered,
-            failed: items.length - delivered,
-          })
-        )
-          appendEvent(dir, graphId, {
-            ts: new Date().toISOString(),
-            type: 'swarm-notified',
-            by: 'launcher',
-            node,
-            note: key,
-          });
+        const recipients = notifier.recipients();
+        if (!recipients.length) continue;
+        // Claim before any PTY write: a crash may lose a notice, never repeat it.
+        appendEvent(dir, graphId, {
+          ts: new Date().toISOString(),
+          type: 'swarm-notified',
+          by: 'launcher',
+          node,
+          note: key,
+        });
+        pending.push({
+          node,
+          counts: { delivered, failed: items.length - delivered },
+          recipients,
+        });
       }
+      return pending;
     });
+    for (const { node, counts, recipients } of notices)
+      notifier.send(node, counts, recipients);
   }
   // Public for deterministic offline tests. A timer tick never escapes an error,
   // and overlapping calls on this launcher cannot launch the same queue twice.

@@ -9,8 +9,7 @@ import { readProduct } from './products.js';
 import type { Graph, Swarm, SwarmInput, WorkRow } from './types.js';
 import {
   listWork,
-  reserveWorkLocked,
-  validateWorkLocked,
+  reserveWorkBatchLocked,
   workPath,
   type WorkInput,
 } from './work.js';
@@ -147,7 +146,7 @@ function queueSwarm(
   names?: string[],
   note?: string,
 ) {
-  // Swarm invariants 1, 2: file I/O outside the lock, one locked decision + reservation batch.
+  // Swarm invariants 1, 2: read items outside the lock; decide and reserve one batch inside.
   const initial = swarmNode(readGraph(dir, graphId), node);
   const items = readSwarmItems(dir, initial.items);
   return withGraphLock(dir, graphId, () => {
@@ -209,14 +208,13 @@ function queueSwarm(
         ...(item.paths ? { paths: item.paths } : {}),
       });
     }
-    // All domain validation completes before the first row, brief or event write.
-    for (const input of inputs) validateWorkLocked(dir, graphId, input);
-    const created = inputs.map((input) =>
-      reserveWorkLocked(dir, graphId, input),
-    );
+    const created = reserveWorkBatchLocked(dir, graphId, inputs);
     return { created, skipped, autonomyOn: graph.autonomy?.on === true };
   });
 }
+/** Start reads the current items file: newly added items get round 1 on the
+ * next start; items with implement rows are never re-queued. Removing an item
+ * from the file preserves its rows, and collect continues to include it. */
 export function startSwarm(dir: string, graph: string, node: string) {
   return queueSwarm(dir, graph, node);
 }

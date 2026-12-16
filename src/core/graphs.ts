@@ -462,6 +462,24 @@ export function appendEvent(dir: string, id: string, event: GraphEvent) {
     { mode: 0o600 },
   );
 }
+/** Caller holds the graph lock. Publish a whole batch or leave the log unchanged. */
+export function appendEventsAtomic(
+  dir: string,
+  id: string,
+  events: GraphEvent[],
+) {
+  const path = graphPath(dir, id, 'events.jsonl');
+  let previous = '';
+  try {
+    previous = readFileSync(path, 'utf8');
+  } catch (error) {
+    if (!isMissing(error)) throw error;
+  }
+  atomicWrite(
+    path,
+    previous + events.map((event) => `${JSON.stringify(event)}\n`).join(''),
+  );
+}
 export function readEvents(dir: string, id: string): GraphEvent[] {
   try {
     return readFileSync(graphPath(dir, id, 'events.jsonl'), 'utf8')

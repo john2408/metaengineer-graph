@@ -3,6 +3,7 @@ import { Readable } from 'node:stream';
 import { join } from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fixture } from './helpers.js';
+import { withGraphLock } from '../src/core/lock.js';
 import { createProduct } from '../src/core/products.js';
 import { readJson, writeJson } from '../src/core/files.js';
 import {
@@ -911,9 +912,25 @@ it('swarm notices share gate delivery rules, including a foreground change befor
       if (foreground === 'exited') endSession(session.id);
       checks.push({ proc, notify: ['claude', 'codex'].includes(foreground) });
     }
-    expect(
-      registry.notifySwarm('demo', 'work', 'a', { delivered: 3, failed: 0 }),
-    ).toBe(true);
+    let foregroundReads = 0;
+    Object.defineProperty(checks[0].proc, 'process', {
+      get() {
+        foregroundReads++;
+        if (existsSync(join(dir, 'graphs/.work.lock')))
+          throw new Error('Foreground lookup under graph lock');
+        return 'claude';
+      },
+      configurable: true,
+    });
+    const notice = registry.prepareSwarmNotification('demo', 'work');
+    const readsBeforeLock = foregroundReads;
+    const recipients = withGraphLock(dir, 'work', () => notice.recipients());
+    expect(recipients).toHaveLength(2);
+    expect(foregroundReads).toBe(readsBeforeLock);
+    for (const { proc } of checks) expect(proc.write).not.toHaveBeenCalled();
+    // A newly eligible session cannot receive a notice claimed for others.
+    Object.defineProperty(checks[2].proc, 'process', { value: 'claude' });
+    notice.send('a', { delivered: 3, failed: 0 }, recipients);
     for (const { proc, notify } of checks) {
       if (notify)
         expect(proc.write).toHaveBeenCalledExactlyOnceWith(

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 import {
   lstatSync,
@@ -7,6 +7,7 @@ import {
   readlinkSync,
   writeFileSync,
   symlinkSync,
+  existsSync,
 } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './helpers.js';
@@ -20,6 +21,8 @@ import {
   save,
 } from '../src/core/graphs.js';
 import { writeJson } from '../src/core/files.js';
+import * as files from '../src/core/files.js';
+import * as work from '../src/core/work.js';
 import { listWork, requestStop, workPath } from '../src/core/work.js';
 import {
   startSwarm,
@@ -57,6 +60,7 @@ function hash(path = dir): string {
   return h.digest('hex');
 }
 beforeEach(() => {
+  vi.spyOn(work, 'processSnapshot').mockResolvedValue(new Map());
   f = fixture();
   createProduct(f.home, {
     id: 'demo',
@@ -71,7 +75,10 @@ beforeEach(() => {
   setNode(dir, 'work', 'gate', { owner: 'human' });
   writeJson(join(dir, 'items.json'), items);
 });
-afterEach(() => f.cleanup());
+afterEach(() => {
+  vi.restoreAllMocks();
+  f.cleanup();
+});
 
 it('validates swarm settings before any write, preserves through read/save, and guards live edits', () => {
   for (const swarm of [
@@ -171,6 +178,102 @@ it('preflights the entire items file and queues once with one event each (1, 2, 
     readGraph(dir, 'work').events.filter((e) => e.type === 'work'),
   ).toHaveLength(2);
   expect(readdirSync(join(dir, 'work/work'))).toHaveLength(4);
+});
+
+it.each([
+  ['start', 'row'],
+  ['redo', 'row'],
+  ['start', 'brief'],
+  ['redo', 'brief'],
+  ['start', 'events'],
+  ['redo', 'events'],
+] as const)(
+  '%s rolls back the batch when the %s write fails',
+  (command, target) => {
+    setNode(dir, 'work', 'a', { swarm: config });
+    if (command === 'redo')
+      startSwarm(dir, 'work', 'a').created.forEach((r) =>
+        requestStop(dir, 'work', r.id),
+      );
+    const before = listWork(dir, 'work');
+    const events = readFileSync(join(dir, 'graphs/work.events.jsonl'), 'utf8');
+    const priorEvents = readGraph(dir, 'work').events.filter(
+      (e) => e.type === 'work',
+    );
+    const priorFiles = before
+      .flatMap((r) => [`${r.id}.json`, `${r.id}.brief.md`])
+      .sort();
+    const queue = () =>
+      command === 'start'
+        ? startSwarm(dir, 'work', 'a')
+        : redoSwarm(dir, 'work', 'a', ['one', 'two']);
+    const write = files.writeJson;
+    const atomic = files.atomicWrite;
+    let rows = 0;
+    let briefs = 0;
+    const failure = vi
+      .spyOn(files, 'writeJson')
+      .mockImplementation((path, value) => {
+        if (
+          target === 'row' &&
+          /w-[0-9a-f]{8}\.json$/.test(path) &&
+          ++rows === 2
+        )
+          throw new Error('injected write failure');
+        write(path, value);
+      });
+    const atomicFailure = vi
+      .spyOn(files, 'atomicWrite')
+      .mockImplementation((path, value) => {
+        if (
+          (target === 'brief' &&
+            path.endsWith('.brief.md') &&
+            ++briefs === 2) ||
+          (target === 'events' && path.endsWith('.events.jsonl'))
+        )
+          throw new Error('injected write failure');
+        atomic(path, value);
+      });
+    expect(queue).toThrow('injected write failure');
+    expect(listWork(dir, 'work')).toEqual(before);
+    expect(readdirSync(join(dir, 'work/work')).sort()).toEqual(priorFiles);
+    expect(readFileSync(join(dir, 'graphs/work.events.jsonl'), 'utf8')).toBe(
+      events,
+    );
+    failure.mockRestore();
+    atomicFailure.mockRestore();
+    expect(queue().created.map((r) => r.item)).toEqual(['one', 'two']);
+    expect(listWork(dir, 'work')).toHaveLength(before.length + 2);
+    expect(
+      readGraph(dir, 'work').events.filter((e) => e.type === 'work'),
+    ).toHaveLength(priorEvents.length + 2);
+  },
+);
+
+it('start picks up only newly added items and collect retains removed items', () => {
+  setNode(dir, 'work', 'a', { swarm: config });
+  const first = startSwarm(dir, 'work', 'a').created;
+  writeJson(join(dir, 'items.json'), [
+    ...items,
+    { id: 'three', title: 'Third', brief: 'FAKE_WRITE three.txt three' },
+  ]);
+  const next = startSwarm(dir, 'work', 'a');
+  expect(next.created).toMatchObject([{ item: 'three', round: 1 }]);
+  expect(next.skipped.map((r) => r.item)).toEqual(['one', 'two']);
+  expect(listWork(dir, 'work').filter((r) => r.item !== 'three')).toEqual(
+    [...first].sort(
+      (a, b) =>
+        a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
+    ),
+  );
+  writeJson(join(dir, 'items.json'), [items[1]]);
+  expect(startSwarm(dir, 'work', 'a').created).toEqual([]);
+  expect(
+    collectSwarm(dir, 'work', 'a')
+      .map((r) => r.item)
+      .sort(),
+  ).toEqual(['one', 'three', 'two']);
+  expect(listWork(dir, 'work')).toHaveLength(3);
 });
 
 it('redo is atomic, only advances named finished items, and keeps file-index harness assignment (1, 2)', () => {
@@ -281,21 +384,38 @@ it('launcher persists one finished-set notification across restart; redo gets an
   const first = startSwarm(dir, 'work', 'a').created;
   first.forEach((r) => requestStop(dir, 'work', r.id));
   const notices: unknown[] = [];
+  let recipients: string[] = [];
+  const claimsAtSend: number[] = [];
+  const lockedAtSend: boolean[] = [];
   const options = {
     graceMs: 100,
-    notifySwarm: (...args: unknown[]) => {
-      notices.push(args);
-      return true;
-    },
+    prepareSwarmNotification: () => ({
+      recipients: () => {
+        expect(existsSync(join(dir, 'graphs/.work.lock'))).toBe(true);
+        return recipients;
+      },
+      send: (...args: unknown[]) => {
+        // Inspect the durable events file at the actual send boundary.
+        claimsAtSend.push(
+          readFileSync(join(dir, 'graphs/work.events.jsonl'), 'utf8')
+            .split('\n')
+            .filter((s) => s && JSON.parse(s).type === 'swarm-notified').length,
+        );
+        lockedAtSend.push(existsSync(join(dir, 'graphs/.work.lock')));
+        notices.push(args);
+      },
+    }),
   };
-  await createLauncher(f.home, {
-    graceMs: 100,
-    notifySwarm: () => false,
-  }).tick();
+  const launcher = createLauncher(f.home, options);
+  await launcher.tick();
+  expect(notices).toEqual([]);
   expect(
     readGraph(dir, 'work').events.filter((e) => e.type === 'swarm-notified'),
   ).toHaveLength(0);
-  await createLauncher(f.home, options).tick();
+  recipients = ['lead'];
+  await launcher.tick();
+  expect(claimsAtSend).toEqual([1]);
+  expect(lockedAtSend).toEqual([false]);
   await createLauncher(f.home, options).tick();
   expect(notices).toHaveLength(1);
   expect(
@@ -305,8 +425,38 @@ it('launcher persists one finished-set notification across restart; redo gets an
   requestStop(dir, 'work', redo[0].id);
   await createLauncher(f.home, options).tick();
   expect(notices).toHaveLength(2);
+  expect(claimsAtSend).toEqual([1, 2]);
   turnOn(dir, 'work');
   expect(checkAutonomy(dir, 'work')).toBeNull();
+});
+
+it('a crash after the notification claim cannot cause a restarted launcher to send', async () => {
+  const { createLauncher } = await import('../src/server/launcher.js');
+  setNode(dir, 'work', 'a', { swarm: config });
+  startSwarm(dir, 'work', 'a').created.forEach((r) =>
+    requestStop(dir, 'work', r.id),
+  );
+  await createLauncher(f.home, {
+    prepareSwarmNotification: () => ({
+      recipients: () => ['lead'],
+      send: () => {
+        throw new Error('Crash before PTY write');
+      },
+    }),
+  }).tick();
+  const notices: unknown[] = [];
+  await createLauncher(f.home, {
+    prepareSwarmNotification: () => ({
+      recipients: () => ['lead'],
+      send: (...args) => {
+        notices.push(args);
+      },
+    }),
+  }).tick();
+  expect(notices).toEqual([]);
+  expect(
+    readGraph(dir, 'work').events.filter((e) => e.type === 'swarm-notified'),
+  ).toHaveLength(1);
 });
 
 it('collect falls back to attributed evidence for missing, invalid and oversized reports without writes', () => {

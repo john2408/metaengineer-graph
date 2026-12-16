@@ -1,7 +1,13 @@
 import { descendantPids } from './processes.js';
 import { randomBytes } from 'node:crypto';
 import { execFile, execFileSync } from 'node:child_process';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import {
+  existsSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  statSync,
+} from 'node:fs';
 import {
   atomicWrite,
   isMissing,
@@ -11,11 +17,11 @@ import {
   validateId,
   writeJson,
 } from './files.js';
-import { appendEvent, readGraph, save } from './graphs.js';
+import { appendEvent, appendEventsAtomic, readGraph, save } from './graphs.js';
 import { withGraphLock } from './lock.js';
 import { getHarness, loadGenericHarnesses } from './harnesses/index.js';
 import type { HarnessAdapter } from './harnesses/types.js';
-import type { WorkRow } from './types.js';
+import type { GraphEvent, WorkRow } from './types.js';
 
 export type { WorkRow } from './types.js';
 export interface ProcessIdentity {
@@ -189,8 +195,20 @@ export function reserveWorkLocked(
   graphId: string,
   input: WorkInput,
 ): WorkRow {
+  const row = prepareWorkLocked(dir, graphId, input);
+  // Swarm invariant 6: registration persists first and starts no process.
+  writeJson(workPath(dir, graphId, row.id), row);
+  atomicWrite(workPath(dir, graphId, row.id, 'brief.md'), row.brief);
+  appendEvent(dir, graphId, reservationEvent(row));
+  return row;
+}
+function prepareWorkLocked(
+  dir: string,
+  graphId: string,
+  input: WorkInput,
+): WorkRow {
   const adapter = validateWorkLocked(dir, graphId, input);
-  const row: WorkRow = {
+  return {
     ...input,
     id: `w-${randomBytes(4).toString('hex')}`,
     graph: graphId,
@@ -202,10 +220,9 @@ export function reserveWorkLocked(
     tokens: null,
     minutes: null,
   };
-  // Swarm invariant 6: registration persists first and starts no process.
-  writeJson(workPath(dir, graphId, row.id), row);
-  atomicWrite(workPath(dir, graphId, row.id, 'brief.md'), row.brief);
-  appendEvent(dir, graphId, {
+}
+function reservationEvent(row: WorkRow): GraphEvent {
+  return {
     ts: row.createdAt,
     type: 'work',
     by: 'mg',
@@ -215,8 +232,40 @@ export function reserveWorkLocked(
     round: row.round,
     harness: row.harness,
     result: 'queued',
-  });
-  return row;
+  };
+}
+/** Caller holds the graph lock throughout validation, publication and rollback. */
+export function reserveWorkBatchLocked(
+  dir: string,
+  graphId: string,
+  inputs: WorkInput[],
+): WorkRow[] {
+  const rows = inputs.map((input) => prepareWorkLocked(dir, graphId, input));
+  const created: string[] = [];
+  try {
+    for (const row of rows) {
+      const path = workPath(dir, graphId, row.id);
+      const brief = workPath(dir, graphId, row.id, 'brief.md');
+      // Never overwrite or remove a pre-existing file, even on an id collision.
+      if (existsSync(path) || existsSync(brief))
+        throw new Error('Work id collision; retry the command');
+      writeJson(path, row);
+      created.push(path);
+      atomicWrite(brief, row.brief);
+      created.push(brief);
+    }
+    // Publish the event batch only after all rows and briefs exist. Atomic
+    // replacement also leaves the event stream unchanged if its write fails.
+    if (rows.length)
+      appendEventsAtomic(dir, graphId, rows.map(reservationEvent));
+  } catch (error) {
+    // Swarm invariant 1: this is the only place rows are removed. These files
+    // belong to this uncommitted batch, are queued and unlaunched, and the graph
+    // lock is still held: no launcher could have seen them to start a worker.
+    for (const path of created) rmSync(path);
+    throw error;
+  }
+  return rows;
 }
 export function processStartTime(pid: number): string | undefined {
   if (!Number.isInteger(pid) || pid <= 0) return undefined;

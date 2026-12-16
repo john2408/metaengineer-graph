@@ -828,20 +828,55 @@ export function terminals(home: string) {
           note: data,
         });
     },
-    notifySwarm(
+    prepareSwarmNotification(product: string, graphId: string) {
+      // The node-pty foreground getter can consult the OS. Snapshot it before
+      // the launcher takes the graph lock; recipient selection below is pure.
+      const candidates = [...sessions.values()].flatMap((active) => {
+        if (active.product !== product || !active.process) return [];
+        try {
+          return [
+            {
+              active,
+              process: active.process,
+              foreground: active.process.process,
+            },
+          ];
+        } catch {
+          return [];
+        }
+      });
+      return {
+        recipients: () =>
+          candidates
+            .filter(
+              ({ active, process, foreground }) =>
+                active.process === process &&
+                shouldNotifyGate(active.meta, graphId, foreground),
+            )
+            .map(({ active }) => active.meta.id),
+        send: (
+          node: string,
+          counts: { delivered: number; failed: number },
+          recipients: string[],
+        ) => {
+          this.notifyAgents(
+            product,
+            graphId,
+            swarmNotification(node, counts),
+            recipients,
+          );
+        },
+      };
+    },
+    notifyAgents(
       product: string,
       graphId: string,
-      node: string,
-      counts: { delivered: number; failed: number },
+      data: string,
+      recipients?: string[],
     ) {
-      return (
-        this.notifyAgents(product, graphId, swarmNotification(node, counts))
-          .length > 0
-      );
-    },
-    notifyAgents(product: string, graphId: string, data: string) {
       const notified: string[] = [];
       for (const active of sessions.values()) {
+        if (recipients && !recipients.includes(active.meta.id)) continue;
         const eligible = () => {
           if (active.product !== product || !active.process) return false;
           try {

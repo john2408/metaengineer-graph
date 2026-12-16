@@ -621,6 +621,9 @@ objects. Harnesses are assigned by the item's file index, round-robin.
 
 - `mg swarm start <node>` queues round 1 only for items without any implement
   row. Repeating start skips existing items, including those in later rounds.
+  The items file may change after start: newly added items get round-1 rows on
+  the next start; existing items are never re-queued. Removing an item preserves
+  its rows and it still appears in collect.
 - `mg swarm redo <node> --items a,b [--note "…"]` queues the next round only for
   the named finished items. A duplicate, unknown, unstarted or unfinished item
   refuses the entire batch. Notes are limited to 16,384 characters.
@@ -644,7 +647,9 @@ parallel budget and the node's `swarm.max` under the spawn lock. Start and redo
 queue even with autonomy off; the launcher starts them when autonomous mode is on.
 Workers cannot run start, redo or node set. A finished swarm can wake a live lead
 agent using the gate notification foreground rules; a `swarm-notified` event
-records the node plus sorted current-row ids so a restart does not repeat it.
+claims the node plus sorted current-row ids under the graph lock before sending
+outside the lock, so a restart does not repeat it. No eligible recipient means
+no claim and a later tick retries; a crash after the claim may lose the notice.
 
 **Phase A:** swarm commands never merge, open, decide or wait on a gate. The lead
 collects the branches and uses the graph's existing human gate (evidence and
