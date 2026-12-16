@@ -1,3 +1,4 @@
+import { AutonomySwitch, type WorkControls } from './inspector/Autonomy.js';
 import { useState } from 'react';
 import type { Graph, TerminalSession } from '../core/types.js';
 import { errorText } from './api.js';
@@ -18,6 +19,9 @@ export function Inspector({
   onDecide,
   onTerminal,
   onSaveTemplate,
+  workView,
+  graphPath,
+  onWorkChange,
 }: {
   graph: Graph | null;
   selected: string | null;
@@ -26,7 +30,7 @@ export function Inspector({
   onDecide: Decide;
   onTerminal?: (session?: TerminalSession) => void;
   onSaveTemplate?: (id: string) => Promise<unknown>;
-}) {
+} & WorkControls) {
   const [templateResult, setTemplateResult] = useState<{
     graph: string;
     message: string;
@@ -161,6 +165,18 @@ export function Inspector({
           {graph.description && (
             <p className="node-description">{graph.description}</p>
           )}
+          {graph.kind === 'work' &&
+            !graph.archivedAt &&
+            workView &&
+            graphPath &&
+            onWorkChange && (
+              <AutonomySwitch
+                key={graphPath}
+                autonomy={workView.autonomy}
+                graphPath={graphPath}
+                onRefresh={onWorkChange}
+              />
+            )}
           <section className="info-card">
             <h3>Progress</h3>
             <dl className="graph-summary">

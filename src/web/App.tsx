@@ -1,3 +1,4 @@
+import type { WorkView } from '../server/api.js';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type {
   Decision,
@@ -121,9 +122,63 @@ export function App() {
   });
   const [revision, setRevision] = useState(0);
   const [socket, setSocket] = useState<WebSocket | null>(null);
+  const graphPath =
+    productId && graphId
+      ? `/products/${productId}/graphs/${graphId}`
+      : undefined;
+  const [workState, setWorkState] = useState<{
+    path: string;
+    data: WorkView;
+  }>();
+  const workView =
+    workState && workState.path === graphPath ? workState.data : undefined;
+
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [installingExample, setInstallingExample] = useState(false);
+  useEffect(() => {
+    if (!token || !graphPath) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    let failures = 0;
+    // A failed revision refresh must not cancel polling of known live work.
+    let live =
+      !!workView &&
+      (workView.autonomy.on ||
+        workView.work.some(
+          (row) => row.result === 'queued' || row.result === 'running',
+        ));
+    async function refreshWork() {
+      try {
+        const data = await request<WorkView>(`${graphPath}/work`);
+        if (cancelled) return;
+        failures = 0;
+        setWorkState({ path: graphPath!, data });
+        live =
+          data.autonomy.on ||
+          data.work.some(
+            (row) => row.result === 'queued' || row.result === 'running',
+          );
+      } catch (error) {
+        failures++;
+        if (!cancelled) setError(errorText(error));
+      }
+      // Retry transient failures even before the first live/idle state is known.
+      if (!cancelled && (live || (failures > 0 && failures <= 3)))
+        timer = setTimeout(() => void refreshWork(), 3000);
+    }
+    void refreshWork();
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [graphPath, revision]);
+  const workControls = {
+    workView: graph?.id === graphId ? workView : undefined,
+    graphPath,
+    onWorkChange: () => setRevision((r) => r + 1),
+  };
+
   async function openExample() {
     setInstallingExample(true);
     setError('');
@@ -543,6 +598,11 @@ export function App() {
         )}
         <div className="work-area">
           <WorkspaceRail
+            workView={workView}
+            onSelectNode={(id) => {
+              setSelected(id);
+              setPane('graph');
+            }}
             graphs={graphs}
             sessions={visibleSessions}
             archived={archivedSessions}
@@ -578,6 +638,7 @@ export function App() {
             onResize={resizeRail}
           />
           <Canvas
+            {...workControls}
             key={`${productId}:${graph?.id}`}
             storageKey={`${productId}:${graph?.id}`}
             sessions={sessions}
@@ -676,6 +737,7 @@ export function App() {
               className="pane-content"
             >
               <Inspector
+                {...workControls}
                 graph={graph}
                 selected={selected}
                 onSaveTemplate={(id) =>

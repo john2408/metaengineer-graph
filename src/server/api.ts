@@ -35,7 +35,56 @@ import {
   listProductFiles,
   readProductFile,
 } from './productFiles.js';
-import { turnOn, turnOff } from '../core/autonomy.js';
+import { readAutonomy, turnOn, turnOff } from '../core/autonomy.js';
+
+import { listWork, requestStop, stopAll, type WorkRow } from '../core/work.js';
+
+// An explicit allowlist: new registry internals must never leak to the browser.
+function safeWork(row: WorkRow) {
+  const {
+    id,
+    node,
+    item,
+    round,
+    kind,
+    harness,
+    sandboxed,
+    result,
+    reason,
+    createdAt,
+    startedAt,
+    finishedAt,
+    stuckAt,
+    minutes,
+    tokens,
+    stopRequested,
+  } = row;
+  return {
+    id,
+    node,
+    item,
+    round,
+    kind,
+    harness,
+    sandboxed,
+    result,
+    reason,
+    createdAt,
+    startedAt,
+    finishedAt,
+    stuckAt,
+    minutes,
+    tokens,
+    stopRequested,
+  };
+}
+function workView(dir: string, graph: string) {
+  return {
+    autonomy: readAutonomy(dir, graph),
+    work: listWork(dir, graph).map(safeWork),
+  };
+}
+export type WorkView = ReturnType<typeof workView>;
 
 export function json(response: ServerResponse, status: number, value: unknown) {
   response.writeHead(status, {
@@ -343,6 +392,32 @@ export async function api(
     }
     if (parts.length === 4 && method === 'GET') {
       json(response, 200, readGraph(dir, parts[3]));
+      return;
+    }
+    if (parts.length === 5 && parts[4] === 'work') {
+      if (method !== 'GET')
+        json(response, 405, { error: 'Method not allowed' });
+      else json(response, 200, workView(dir, parts[3]));
+      return;
+    }
+    const stopWorker =
+      parts.length === 7 && parts[4] === 'work' && parts[6] === 'stop';
+    const stopAutonomy =
+      parts.length === 6 && parts[4] === 'autonomy' && parts[5] === 'stop';
+    if (stopWorker || stopAutonomy) {
+      if (method !== 'POST')
+        json(response, 405, { error: 'Method not allowed' });
+      else {
+        if (Object.keys(await body(request)).length)
+          throw new Error('Expected an empty JSON object');
+        if (stopWorker)
+          json(response, 200, safeWork(requestStop(dir, parts[3], parts[5])));
+        else {
+          turnOff(dir, parts[3], 'Stopped in the app', 'ui');
+          stopAll(dir, parts[3]);
+          json(response, 200, workView(dir, parts[3]));
+        }
+      }
       return;
     }
     if (parts.length === 5 && parts[4] === 'autonomy') {

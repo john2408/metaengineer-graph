@@ -174,6 +174,13 @@ Read the [documentation](https://john2408.github.io/metaengineer-graph/), [speci
 
 ### Swarm (autonomous mode, Phase A)
 
+In a work graph's Overview, **Autonomous mode** sets the four budgets before
+switching on. The title chip shows time, agents and measured or unknown token
+usage; **Stop** turns autonomy off and stops queued and running workers. Switching
+off alone lets running workers finish within their own limits. The rail shows
+agents running and stuck workers; click **stuck** to select their node. The demo
+can be watched in the app.
+
 Fan out an agent node into independent worktree branches. An items file inside
 its product is a JSON array of `{ id, title, brief, paths? }` (at most 100 items).
 

@@ -1,12 +1,16 @@
+import { AutonomyChip, type WorkControls } from '../inspector/Autonomy.js';
 import type { Graph, SessionWithActivity } from '../../core/types.js';
 import { progress } from './presentation.js';
 export function GraphHeading({
   graph,
   sessions,
+  workView,
+  graphPath,
+  onWorkChange,
 }: {
   graph: Graph;
   sessions: SessionWithActivity[];
-}) {
+} & WorkControls) {
   const { done, total } = progress(graph);
   const working = sessions.filter(
     (s) =>
@@ -52,13 +56,26 @@ export function GraphHeading({
           </span>
         </div>
       </div>
-      {!!working.length && (
-        <span className="working-pill">
-          <i />
-          {working.length === 1
-            ? `${working[0].harness} is working`
-            : `${working.length} sessions working`}
-        </span>
+      {workView &&
+      graphPath &&
+      onWorkChange &&
+      (workView.autonomy.on ||
+        (workView.autonomy.since && workView.autonomy.stoppedReason)) ? (
+        <AutonomyChip
+          key={graphPath}
+          {...workView}
+          graphPath={graphPath}
+          onRefresh={onWorkChange}
+        />
+      ) : (
+        !!working.length && (
+          <span className="working-pill">
+            <i />
+            {working.length === 1
+              ? `${working[0].harness} is working`
+              : `${working.length} sessions working`}
+          </span>
+        )
       )}
     </header>
   );

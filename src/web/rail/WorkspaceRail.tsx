@@ -1,3 +1,4 @@
+import type { WorkView } from '../../server/api.js';
 import { useCallback, useRef, useState } from 'react';
 import { SessionMenu, type MenuItem } from './SessionMenu.js';
 import type { GraphMeta, SessionWithActivity } from '../../core/types.js';
@@ -41,7 +42,11 @@ export function WorkspaceRail({
   onNewArchitecture,
   width,
   onResize,
+  workView,
+  onSelectNode,
 }: {
+  workView?: WorkView;
+  onSelectNode?: (node: string) => void;
   graphs: GraphMeta[];
   sessions: SessionWithActivity[];
   archived?: SessionWithActivity[];
@@ -144,7 +149,15 @@ export function WorkspaceRail({
   const waiting = nodes.filter(
     (n) => n.owner === 'human' && n.status === 'waiting_human',
   ).length;
-  const summary = `${running} running · ${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`;
+  const showWork =
+    !!workView && (workView.autonomy.on || workView.work.length > 0);
+  const agents = workView?.work.filter((row) => row.result === 'running') ?? [];
+  const stuck = agents.filter((row) => row.stuckAt);
+  const decisions = `${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`;
+  const agentSummary = `${agents.length} ${agents.length === 1 ? 'agent' : 'agents'} running`;
+  const summary = showWork
+    ? `${agentSummary}${stuck.length ? ` · ${stuck.length} stuck` : ''} · ${decisions}`
+    : `${running} running · ${waiting} ${waiting === 1 ? 'decision needs' : 'decisions need'} you`;
   const work = graphs.filter((g) => g.kind === 'work' && !g.archivedAt);
   const archivedGraphs = graphs.filter(
     (g) => g.kind === 'work' && g.archivedAt,
@@ -401,9 +414,34 @@ export function WorkspaceRail({
           invoker={menu.invoker}
         />
       )}
-      <p className="rail-summary" title={summary}>
+      <p
+        className={`rail-summary${showWork ? ' rail-work-summary' : ''}`}
+        title={summary}
+      >
         <Icon name="activity" />
-        <span className="rail-copy">{summary}</span>
+        <span className="rail-copy">
+          {showWork ? (
+            <>
+              {agentSummary}
+              {stuck.length > 0 && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <button
+                    className="rail-stuck"
+                    onClick={() => onSelectNode?.(stuck[0].node)}
+                  >
+                    {stuck.length} stuck
+                  </button>
+                </>
+              )}
+              {' · '}
+              {decisions}
+            </>
+          ) : (
+            summary
+          )}
+        </span>
       </p>
       {!collapsed && onResize && (
         <div

@@ -1,3 +1,4 @@
+import type { WorkControls } from './inspector/Autonomy.js';
 import {
   useCallback,
   useEffect,
@@ -33,6 +34,9 @@ export function Canvas({
   storageKey,
   templates = [],
   onStart,
+  workView,
+  graphPath,
+  onWorkChange,
 }: {
   graph: Graph | null;
   selected: string | null;
@@ -44,7 +48,7 @@ export function Canvas({
   /** Offered on the empty start page, the repo's own graphs first. */
   templates?: GraphTemplate[];
   onStart?: (template?: string) => void;
-}) {
+} & WorkControls) {
   const host = useRef<HTMLElement>(null),
     pointers = useRef(new Map<number, { x: number; y: number }>());
   const drag = useRef<{ x: number; y: number; view: View } | null>(null);
@@ -201,7 +205,15 @@ export function Canvas({
   }
   return (
     <div className="canvas-stage">
-      {graph && <GraphHeading graph={graph} sessions={sessions} />}
+      {graph && (
+        <GraphHeading
+          graph={graph}
+          sessions={sessions}
+          workView={workView}
+          graphPath={graphPath}
+          onWorkChange={onWorkChange}
+        />
+      )}
       <section
         ref={host}
         className="canvas-viewport"
