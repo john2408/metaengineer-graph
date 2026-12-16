@@ -226,7 +226,7 @@ it.each([
   expect(container.textContent).toBe(text);
   expect(container.querySelector('button')).toBeNull();
 });
-it('keeps Stop available after a budget stop with running workers', async () => {
+it('keeps Stop available after a budget stop with running and queued workers', async () => {
   const onRefresh = vi.fn();
   vi.mocked(request).mockResolvedValue(autonomy());
   await render(
@@ -236,13 +236,18 @@ it('keeps Stop available after a budget stop with running workers', async () => 
         stoppedReason: 'runMinutes budget exhausted',
         used: { minutes: 120, tokens: 0, tokensUnknownRuns: 0, workers: 2 },
       }),
-      work: [row(), row({ id: 'w-2' }), row({ result: 'delivered' })],
+      work: [
+        row(),
+        row({ id: 'w-2' }),
+        row({ id: 'w-3', result: 'queued' }),
+        row({ result: 'delivered' }),
+      ],
       graphPath,
       onRefresh,
     }),
   );
   expect(container.querySelector('.autonomy-chip > span')!.textContent).toBe(
-    'Stopped: 120 of 120 min used · 2 agents still running',
+    'Stopped: 120 of 120 min used · 2 agents still running · 1 queued',
   );
   const stop = container.querySelector('button');
   expect(stop?.textContent).toBe('Stop');
@@ -250,9 +255,12 @@ it('keeps Stop available after a budget stop with running workers', async () => 
   expect(request).toHaveBeenCalledWith(graphPath + '/autonomy/stop', {});
   expect(onRefresh).toHaveBeenCalledOnce();
 });
-it.each(['queued', 'running'] as const)(
+it.each([
+  ['queued', '1 queued'],
+  ['running', '1 agent still running'],
+] as const)(
   'shows Stop for a %s row without a stopped reason or prior autonomy run',
-  async (result) => {
+  async (result, text) => {
     await render(
       createElement(AutonomyChip, {
         autonomy: autonomy(),
@@ -262,9 +270,13 @@ it.each(['queued', 'running'] as const)(
       }),
     );
     expect(container.querySelector('.autonomy-chip > span')?.textContent).toBe(
-      '1 agent still running',
+      text,
     );
     expect(container.querySelector('button')?.textContent).toBe('Stop');
+    expect(container.querySelector('button')?.disabled).toBe(false);
+    if (result === 'queued') {
+      expect(container.textContent).not.toContain('running');
+    }
   },
 );
 it('shows the heading chip with Stop instead of the working pill for queued work when autonomy was never on', async () => {

@@ -119,9 +119,9 @@ export function AutonomyChip({
 }: ControlProps & { work: WorkView['work'] }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const live = work.filter(
-    (row) => row.result === 'queued' || row.result === 'running',
-  ).length;
+  const running = work.filter((row) => row.result === 'running').length;
+  const queued = work.filter((row) => row.result === 'queued').length;
+  const live = running + queued;
   if (!showAutonomyChip({ autonomy, work })) return null;
   const { used, budget } = autonomy;
   // Only the server accounts completed runs with unknown token usage.
@@ -129,7 +129,6 @@ export function AutonomyChip({
   const tokens = tokenUsage(used.tokens, budget.tokens, unknown);
   let text: string;
   if (autonomy.on) {
-    const running = work.filter((row) => row.result === 'running').length;
     text = `Autonomous · ${compactNumber(used.minutes)} of ${compactNumber(budget.runMinutes)} min · ${running} of ${budget.parallel} agents${tokens ? ` · ${tokens}` : ''}`;
   } else {
     const reason = autonomy.stoppedReason;
@@ -144,9 +143,15 @@ export function AutonomyChip({
                 : reason
           }`
       : '';
-    if (live) {
-      text += `${text ? ' · ' : ''}${live} ${live === 1 ? 'agent' : 'agents'} still running`;
-    }
+    text = [
+      text,
+      running
+        ? `${running} ${running === 1 ? 'agent' : 'agents'} still running`
+        : '',
+      queued ? `${queued} queued` : '',
+    ]
+      .filter(Boolean)
+      .join(' · ');
   }
   async function stop() {
     setPending(true);
