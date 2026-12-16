@@ -24,7 +24,7 @@ cp.spawn = (command, args) => {
   const keepAlive = setInterval(() => {}, 1000);
   child.kill = () => { clearInterval(keepAlive); writeFileSync(${JSON.stringify(marker)}, 'stopped'); child.exitCode = 0; queueMicrotask(() => child.emit('exit', 0)); };
   queueMicrotask(() => {
-    if (args.some(arg => arg.endsWith('/dist/server/index.js'))) child.stdout.emit('data', 'MetaEngineer Graph: http://127.0.0.1:12345/?token=fake\\n');
+    if (args.some(arg => arg.endsWith('/dist/server/index.js') || arg.endsWith('/src/server/index.ts'))) child.stdout.emit('data', 'MetaEngineer Graph: http://127.0.0.1:12345/?token=fake\\n');
     else { clearInterval(keepAlive); child.exitCode = 0; child.emit('exit', 0); }
   });
   return child;

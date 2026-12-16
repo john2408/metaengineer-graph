@@ -7,13 +7,21 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-if (
-  !existsSync(join(root, 'dist/server/index.js')) ||
-  !existsSync(join(root, 'dist/cli/index.js'))
-) {
-  console.error('Build the app first: npm run build');
+const built =
+  existsSync(join(root, 'dist/server/index.js')) &&
+  existsSync(join(root, 'dist/cli/index.js'));
+if (!built && !existsSync(join(root, 'node_modules/tsx'))) {
+  console.error('Run npm ci (or npm run build) first');
   process.exit(1);
 }
+const serverArgs = built
+  ? [join(root, 'dist/server/index.js')]
+  : [
+      '--import',
+      join(root, 'node_modules/tsx/dist/loader.mjs'),
+      join(root, 'src/server/index.ts'),
+    ];
+console.log(`Swarm demo mode: ${built ? 'built' : 'source'}`);
 const home = realpathSync(mkdtempSync(join(tmpdir(), 'mg-swarm-demo-')));
 console.log(`METAENGINEER_HOME=${home}`);
 const env = { ...process.env, METAENGINEER_HOME: home, PORT: '0' };
@@ -73,7 +81,7 @@ function mg(args, withProduct = true) {
 try {
   await mg(['example', 'swarm-demo'], false);
   interrupted.signal.throwIfAborted();
-  server = spawn(process.execPath, [join(root, 'dist/server/index.js')], {
+  server = spawn(process.execPath, serverArgs, {
     cwd: root,
     env,
     stdio: ['ignore', 'pipe', 'pipe'],

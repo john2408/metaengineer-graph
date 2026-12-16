@@ -2,7 +2,6 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
-  existsSync,
   lstatSync,
   readFileSync,
   readdirSync,
@@ -173,11 +172,7 @@ it('[ps] runs five fake items under max two, preserves base/gate, and counts onc
   );
 }, 45000);
 
-it('[ps] runs the offline demo through the real built server, API and bin/mg with a deadline', async () => {
-  expect(
-    existsSync(resolve('dist/server/index.js')),
-    'Run npm run build before the demo test',
-  ).toBe(true);
+it('[ps] runs the offline demo through the real server, API and bin/mg with a deadline', async () => {
   const result = await new Promise<{ code: number | null; output: string }>(
     (done, reject) => {
       const child = spawn(process.execPath, ['scripts/demo-swarm.mjs'], {

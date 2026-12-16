@@ -205,9 +205,12 @@ Swarm commands never merge or operate a gate.
 Try the [offline swarm demo](examples/swarm-demo/README.md), with no API key:
 
 ```sh
-npm run build
 npm run demo:swarm
 ```
+
+After `npm ci`, the demo can run from sources with `tsx`; `npm run build` is
+optional. It uses the built server and CLI when both are available and needs no
+UI build.
 
 The script uses a temporary home, enables autonomy through the authenticated UI
 API, runs three fake workers, then stops at `approve: waiting_human`. It leaves

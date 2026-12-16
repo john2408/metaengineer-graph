@@ -7,12 +7,15 @@ service is required. Git and a normal local process listing (`ps`) are required.
 From the repository root:
 
 ```sh
-npm run build
 npm run demo:swarm
 ```
 
-The script prints its temporary `METAENGINEER_HOME`, installs the example,
-starts the built server on a free port, and enables autonomy through the same
+Run `npm ci` first to install dependencies. `npm run build` is optional: the demo
+uses the built server and CLI when both are available, otherwise it runs from
+sources with `tsx`. No UI build is needed.
+
+The script prints its mode and temporary `METAENGINEER_HOME`, installs the example,
+starts the server on a free port, and enables autonomy through the same
 authenticated API as the human UI switch. It uses a budget of three parallel
 workers, five minutes per worker, 30 minutes per run and 100,000 tokens.
 It prints each real `mg` command before its output. Expected output includes:

@@ -655,4 +655,6 @@ no claim and a later tick retries; a crash after the claim may lose the notice.
 collects the branches and uses the graph's existing human gate (evidence and
 Approve/Reject in the UI) before an ordinary merge. Per-item review, join records,
 `mg merge` and inbox items are later slices. `npm run demo:swarm` demonstrates
-three offline fake workers and stops at this human gate after `npm run build`.
+three offline fake workers and stops at this human gate. After `npm ci`, it can
+run from sources with `tsx`; `npm run build` is optional. The demo uses the built
+server and CLI when both are available and needs no UI build.
