@@ -530,6 +530,25 @@ connection); the graph switcher moves into the rail.
 
 ### Autonomous mode
 
+The work graph Overview has an Autonomous mode switch and four budget fields;
+the title chip shows usage and Stop, and the rail shows running agents and stuck
+workers (click to select the first stuck worker's node). Under
+`/api/products/:p/graphs/:g`, `GET /work` returns `{ autonomy, work }`, filling in
+default autonomy for older graphs. Work rows expose only `id`, `node`, `item`,
+`round`, `kind`, `harness`, `sandboxed`, `result`, `reason`, `createdAt`, `startedAt`,
+`finishedAt`, `stuckAt`, `minutes`, `tokens`, and `stopRequested`; launch tokens,
+briefs, paths and process internals are excluded. `POST /work/:id/stop` calls the
+locked `requestStop` path and returns that safe row. `POST /autonomy/stop` turns
+autonomy off with reason "Stopped in the app" and `by: 'ui'`, then calls `stopAll`
+and returns `{ autonomy, work }` with all safe rows. It stops live work even if
+already off; running rows may retain `running` with `stopRequested` until exit
+is reconciled. Both stop POSTs require an empty JSON object. These routes retain
+the startup-token and Origin checks. Ordinary switch-off uses the existing
+`POST /autonomy` with `{ on: false }` and lets running workers finish. Switching
+on uses `{ on: true, budget }`; the server validates known budget keys and positive
+integer limits, returning 400 errors inline beside the switch. Unknown token
+usage is never displayed as zero; partially known totals are lower bounds.
+
 - A graph may carry an optional `autonomy` state (switch, budgets, usage); absent means off.
 - Only the authenticated UI API enables it; `mg autonomy show` reads it and `mg autonomy off --reason "…"` stops it.
 - Budgets and usage are stored in JSON; pure helpers calculate usage and threshold crossings.

@@ -773,3 +773,70 @@ it('checks autonomy every 30 seconds and clears its unref timer on close', async
     app = await createApp({ home: f.home, port: 0 });
   }
 });
+
+it('protects work and stop routes with the startup token and Origin check', async () => {
+  for (const [path, method] of [
+    ['/work', 'GET'],
+    ['/work/w-12345678/stop', 'POST'],
+    ['/autonomy/stop', 'POST'],
+  ]) {
+    const route = `/products/demo/graphs/task${path}`;
+    const body = method === 'POST' ? '{}' : undefined;
+    expect(
+      (
+        await fetch(`${app.origin}/api${route}`, {
+          method,
+          headers: { 'Content-Type': 'application/json' },
+          body,
+        })
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await fetch(`${app.origin}/api${route}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${app.token}`,
+            Origin: 'https://foreign.example',
+            'Content-Type': 'application/json',
+          },
+          body,
+        })
+      ).status,
+    ).toBe(403);
+  }
+});
+
+it('returns 400 with a clear error for invalid autonomy budgets when the UI is bypassed', async () => {
+  await api('/products', 'POST', {
+    id: 'demo',
+    name: 'Demo',
+    pattern: 'monorepo',
+    repos: [{ name: 'app', path: f.repo, mode: 'existing' }],
+    rules: '',
+  });
+  createGraph(join(f.home, 'demo'), 'task', { title: 'Task' });
+  const invalid = [
+    null,
+    [],
+    'invalid',
+    3,
+    { extra: 1 },
+    ...['parallel', 'workerMinutes', 'runMinutes', 'tokens'].flatMap((key) =>
+      [0, -1, 1.5, '2'].map((value) => ({ [key]: value })),
+    ),
+    { parallel: 101 },
+    { workerMinutes: 10081 },
+    { runMinutes: 43201 },
+    { tokens: 100000000001 },
+  ];
+  for (const budget of invalid) {
+    const response = await api('/products/demo/graphs/task/autonomy', 'POST', {
+      on: true,
+      budget,
+    });
+    expect(response.status).toBe(400);
+    expect((await response.json()).error).toMatch(/Budget/);
+    expect(readGraph(join(f.home, 'demo'), 'task').autonomy?.on).not.toBe(true);
+  }
+});

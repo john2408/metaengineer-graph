@@ -344,3 +344,19 @@ body.resizing-rail {
   font-size: 10px;
   color: var(--muted);
 }
+
+.rail-work-summary {
+  white-space: normal;
+}
+.rail-summary .rail-stuck {
+  display: inline;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: none;
+  color: var(--accent-ink);
+  font: inherit;
+  text-decoration: underline;
+}
