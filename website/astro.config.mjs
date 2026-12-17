@@ -77,6 +77,14 @@ export default defineConfig({
               slug: 'guides/terminals-and-agents',
             },
             { label: 'Files', slug: 'guides/files' },
+            {
+              label: 'Connect your harnesses',
+              slug: 'guides/connect-harnesses',
+            },
+            {
+              label: 'Autonomous mode and swarm',
+              slug: 'guides/autonomous-and-swarm',
+            },
           ],
         },
         {
