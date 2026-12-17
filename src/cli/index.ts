@@ -121,7 +121,7 @@ async function main() {
       });
       emit(
         product,
-        `Installed ${product.id}: ${productDir(home, product.id)}\nOpen the app at http://127.0.0.1:4410 using the tokenised URL printed by npm start, then select ${product.name}.`,
+        `Installed ${product.id}: ${productDir(home, product.id)}\nOpen the app with the tokenised URL that npm start printed, then select ${product.name}.`,
       );
     }
     return;
