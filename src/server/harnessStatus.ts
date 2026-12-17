@@ -38,9 +38,16 @@ export function onPath(bin: string, path = process.env.PATH ?? '') {
       }
     });
 }
-/** Keep only a version-like token so output can never carry paths or secrets. */
+/**
+ * Keep only a standalone version token from the first output line, so the
+ * response can never carry paths, env or a secret that merely looks numeric
+ * (e.g. `TOKEN=1.2.3`): the token must start the line or follow a space, "(" or "v".
+ */
 export function versionToken(output: string) {
-  return /\d+\.\d+(?:\.\d+)?(?:[-+][0-9A-Za-z.-]{1,32})?/.exec(output)?.[0];
+  const line = output.split(/\r?\n/).find((l) => l.trim()) ?? '';
+  return /(?:^|[\s(v])(\d{1,6}\.\d{1,6}(?:\.\d{1,6})?(?:-[0-9A-Za-z.]{1,32})?)(?=$|[\s),])/.exec(
+    line,
+  )?.[1];
 }
 function version(command: string[]) {
   return new Promise<string | null>((done) => {
