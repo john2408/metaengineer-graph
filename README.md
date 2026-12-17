@@ -1,8 +1,4 @@
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="design/logo/lockup-dark-bg.svg">
-  <source media="(prefers-color-scheme: light)" srcset="design/logo/lockup-light-bg.svg">
-  <img src="design/logo/lockup-light-bg.svg" width="362" height="48" alt="MetaEngineer Graph">
-</picture>
+<img src="design/logo/lockup-badge.svg" width="394" height="68" alt="MetaEngineer Graph">
 
 > **Graph-driven product development: humans own the decisions and approve on evidence; agents generate and review the code.**
 
