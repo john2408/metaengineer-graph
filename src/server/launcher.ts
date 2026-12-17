@@ -4,11 +4,17 @@ import {
   spawn,
   type ChildProcess,
 } from 'node:child_process';
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { basename, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { atomicWrite, isMissing, safePath, writeJson } from '../core/files.js';
+import {
+  atomicWrite,
+  isMissing,
+  safePath,
+  symlinkedComponent,
+  writeJson,
+} from '../core/files.js';
 import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
@@ -468,6 +474,16 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // Phase 2: long-running operations must never hold the graph lock.
     let warning: string | undefined;
     try {
+      // Name the reason before any checkout: the shim refuses a symlinked
+      // spec or cwd component with only exit code 1 (Invariant 8).
+      for (const path of [
+        workPath(dir, graphId, id, 'launch.json'),
+        first.worktree!.path,
+      ]) {
+        const link = symlinkedComponent(path);
+        if (link)
+          throw new Error(`Worker path goes through a symlink: ${link}`);
+      }
       // The version check runs a CLI (up to 5 s): also outside the lock.
       await addPlannedWorktree(dir, first.worktree!, (repoPath, args) =>
         checkout(dir, graphId, id, repoPath, args),
@@ -644,10 +660,14 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       observed: ReturnType<typeof observeWork>;
     }[] = [];
     try {
-      for (const product of readdirSync(home, { withFileTypes: true })) {
+      // The worker shim refuses every symlinked path component (Invariant 8),
+      // so canonicalize the home itself (e.g. /tmp -> /private/tmp on macOS).
+      // Symlinks inside the home stay refused by productDir and the shim.
+      const root = realpathSync(home);
+      for (const product of readdirSync(root, { withFileTypes: true })) {
         if (!product.isDirectory()) continue;
         try {
-          const dir = productDir(home, product.name);
+          const dir = productDir(root, product.name);
           readProduct(dir);
           for (const graphId of supervisedGraphs(dir)) {
             try {

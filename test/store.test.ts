@@ -9,6 +9,7 @@ import {
 } from 'node:fs';
 import { join } from 'node:path';
 import { fixture } from './helpers.js';
+import { symlinkedComponent } from '../src/core/files.js';
 import {
   createProduct,
   listProducts,
@@ -337,4 +338,11 @@ it('ships phase, description and evidence guidance in both skill locations and A
     expect(read('graph-architecture')).toContain('--description');
     expect(read('graph-architecture')).toContain('mg evidence');
   }
+});
+
+it('finds the first symlinked component of a path', () => {
+  const alias = join(f.root, 'alias');
+  symlinkSync(f.root, alias);
+  expect(symlinkedComponent(join(f.root, 'home', 'missing'))).toBeUndefined();
+  expect(symlinkedComponent(join(alias, 'home', 'missing'))).toBe(alias);
 });
