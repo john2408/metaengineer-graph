@@ -621,4 +621,6 @@ if (spec) {
   });
   process.exit(0);
 }
+// No valid spec: nothing durable can be written, so at least name the reason.
+process.stderr.write(`mg-worker: ${commitError ?? 'invalid launch spec'}\n`);
 process.exit(1);

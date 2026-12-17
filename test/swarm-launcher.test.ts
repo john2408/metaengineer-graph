@@ -2,11 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import {
+  existsSync,
   lstatSync,
   readFileSync,
   readdirSync,
   readlinkSync,
   rmSync,
+  symlinkSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fixture } from './helpers.js';
@@ -24,6 +26,7 @@ import {
   applyExit,
 } from '../src/core/work.js';
 import * as work from '../src/core/work.js';
+import * as worktrees from '../src/core/worktrees.js';
 import { getHarness } from '../src/core/harnesses/index.js';
 import { createLauncher } from '../src/server/launcher.js';
 let f: ReturnType<typeof fixture>, dir: string;
@@ -210,3 +213,62 @@ it('[ps] runs the offline demo through the real server, API and bin/mg with a de
     if (home) rmSync(home, { recursive: true, force: true });
   }
 }, 160000);
+
+it('[ps] runs fake workers when the home path goes through a symlink', async () => {
+  // macOS /tmp is a symlink to /private/tmp; METAENGINEER_HOME often sits there.
+  // The link is a parent of the home, so managed-storage checks below it pass.
+  symlinkSync(f.root, join(f.root, 'alias'));
+  const link = join(f.root, 'alias', 'home');
+  const linkedDir = join(link, 'swarm-demo');
+  writeJson(
+    join(dir, 'swarm-items.json'),
+    [0, 1].map((i) => ({
+      id: `item-${i}`,
+      title: `Item ${i}`,
+      brief: `FAKE_WRITE item-${i}.html item ${i}`,
+    })),
+  );
+  setNode(linkedDir, 'swarm-demo', 'work-items', {
+    swarm: { items: 'file:swarm-items.json', harnesses: ['fake'], max: 2 },
+  });
+  startSwarm(linkedDir, 'swarm-demo', 'work-items');
+  turnOn(linkedDir, 'swarm-demo', { parallel: 2 });
+  launcher.stop();
+  launcher = createLauncher(link, { graceMs: 100 });
+  await poll(async () => {
+    await launcher.tick();
+    const rows = listWork(dir, 'swarm-demo');
+    expect(
+      rows.filter((r) => r.result === 'failed').map((r) => r.reason),
+    ).toEqual([]);
+    return rows.length === 2 && rows.every((r) => r.result === 'delivered');
+  });
+}, 45000);
+
+it('fails a worker with the symlinked component instead of a bare shim exit', async () => {
+  symlinkSync(f.root, join(f.root, 'alias'));
+  const real = worktrees.worktreeCwd;
+  vi.spyOn(worktrees, 'worktreeCwd').mockImplementation((d, w) =>
+    real(d, w).replace(f.root, join(f.root, 'alias')),
+  );
+  writeJson(join(dir, 'swarm-items.json'), [
+    { id: 'item-0', title: 'Item 0', brief: 'FAKE_WRITE item-0.html item 0' },
+  ]);
+  setNode(dir, 'swarm-demo', 'work-items', {
+    swarm: { items: 'file:swarm-items.json', harnesses: ['fake'], max: 1 },
+  });
+  startSwarm(dir, 'swarm-demo', 'work-items');
+  turnOn(dir, 'swarm-demo', { parallel: 1 });
+  await poll(async () => {
+    await launcher.tick();
+    return listWork(dir, 'swarm-demo')[0]?.result === 'failed';
+  });
+  const [row] = listWork(dir, 'swarm-demo');
+  expect(row.reason).toBe(
+    `Worker path goes through a symlink: ${join(f.root, 'alias')}`,
+  );
+  expect(row.shim).toBeUndefined();
+  expect(existsSync(workPath(dir, 'swarm-demo', row.id, 'launch.json'))).toBe(
+    false,
+  );
+}, 45000);

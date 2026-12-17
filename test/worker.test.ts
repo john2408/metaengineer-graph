@@ -322,6 +322,33 @@ it('refuses an escaped spec path before executing its argv (8)', async () => {
   expect(existsSync(path('pid'))).toBe(false);
   expect(existsSync(join(f.root, 'escape.json'))).toBe(false);
 });
+it('names the symlinked component when it refuses a spec path (8)', () => {
+  writeJson(path('json'), { id, launchToken: token, result: 'running' });
+  writeJson(path('launch.json'), {
+    id,
+    launchToken: token,
+    argv: [process.execPath, '-e', ''],
+    cwd: f.repo,
+    kind: 'implement',
+    readOnly: false,
+    deadlineMs: 3000,
+    graceMs: 250,
+    logPath: path('log'),
+    pidPath: path('pid'),
+    exitPath: path('exit.json'),
+    resultPath: path('result.json'),
+  });
+  const alias = join(f.root, 'alias');
+  symlinkSync(f.root, alias);
+  const run = spawnSync(
+    process.execPath,
+    [resolve('bin/mg-worker'), join(alias, 'work', `${id}.launch.json`)],
+    { encoding: 'utf8', timeout: 10_000 },
+  );
+  expect(run.status).toBe(1);
+  expect(run.stderr).toContain(`Symlink refused: ${alias}`);
+  expect(existsSync(path('pid'))).toBe(false);
+});
 it('writes a tokened exit after harness spawn failure (6)', async () => {
   start([join(f.root, 'missing-harness')]);
   const exit = await finished();

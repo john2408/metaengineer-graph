@@ -31,6 +31,19 @@ export function noSymlink(path: string) {
     if (!isMissing(error)) throw error;
   }
 }
+/** First symlinked component of an absolute path, walking from the root. */
+export function symlinkedComponent(path: string): string | undefined {
+  let current: string = sep;
+  for (const part of resolve(path).split(sep).filter(Boolean)) {
+    current = join(current, part);
+    try {
+      if (lstatSync(current).isSymbolicLink()) return current;
+    } catch (error) {
+      if (!isMissing(error)) throw error;
+    }
+  }
+  return undefined;
+}
 export function safePath(root: string, ...parts: string[]) {
   noSymlink(root);
   const target = resolve(root, ...parts);
