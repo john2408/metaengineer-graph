@@ -66,8 +66,8 @@ line to open the result in the app and approve it.
    ```
 
    `wait` exits 0 when all items are delivered, 5 when some failed or were
-   stopped, 4 on timeout. `collect` lists each item's branch, harness, result
-   and tokens; it changes nothing.
+   stopped, 4 on timeout. `collect` lists each item's branch, harness and
+   result, with total tokens (per item with `--json`); it changes nothing.
 
 5. Review the branches and decide at the graph's existing human gate. Swarm
    commands never merge and never decide a gate.
