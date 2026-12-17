@@ -30,6 +30,11 @@ export function Terminal({
   const term = useRef<XTerm | null>(null);
   const fit = useRef<(() => void) | null>(null);
   const currentSocket = useRef(socket);
+  // The socket is shared by every terminal and binds to one session per
+  // `terminal` message. Until the server confirms this session with
+  // `terminal-ready`, input and resize would reach no session ("Invalid
+  // terminal message") or the previously attached one. Ready sends the size.
+  const attached = useRef<WebSocket | null>(null);
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [exited, setExited] = useState(false);
@@ -64,12 +69,12 @@ export function Terminal({
     fit.current = fitTerminal;
     const input = terminal.onData((data) => {
       const ws = currentSocket.current;
-      if (ws?.readyState === WebSocket.OPEN)
+      if (ws && ws === attached.current && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input', data }));
     });
     const resize = terminal.onResize(({ cols, rows }) => {
       const ws = currentSocket.current;
-      if (ws?.readyState === WebSocket.OPEN)
+      if (ws && ws === attached.current && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'resize', cols, rows }));
     });
     const observer = new ResizeObserver(fitTerminal);
@@ -99,6 +104,7 @@ export function Terminal({
   useEffect(() => {
     setReady(false);
     setExited(false);
+    attached.current = null;
     if (!socket || !started) return;
     term.current?.reset();
     const receive = (event: MessageEvent) => {
@@ -106,6 +112,7 @@ export function Terminal({
       if (message.session && message.session !== session.id) return;
       if (message.type === 'output') term.current?.write(message.data);
       if (message.type === 'terminal-ready') {
+        attached.current = socket;
         setReady(true);
         setExited(Boolean(message.exited));
         if (term.current)
@@ -136,7 +143,10 @@ export function Terminal({
     };
     socket.addEventListener('message', receive);
     socket.send(JSON.stringify({ type: 'terminal', session: session.id }));
-    return () => socket.removeEventListener('message', receive);
+    return () => {
+      attached.current = null;
+      socket.removeEventListener('message', receive);
+    };
   }, [socket, started, session.id]);
   function command(name: string) {
     socket?.send(JSON.stringify({ type: 'quick', harness: name }));
