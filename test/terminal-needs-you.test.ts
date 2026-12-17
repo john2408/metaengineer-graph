@@ -56,7 +56,9 @@ const session: SessionWithActivity = {
 };
 let container: HTMLDivElement;
 let root: Root;
-const decide = vi.fn(async () => {});
+const decide = vi.fn(async (): Promise<void | { notified: string[] }> => ({
+  notified: [session.id],
+}));
 const openFile = vi.fn();
 function render(
   value: Graph | null = graph,
@@ -277,7 +279,8 @@ it('loads and decides the session graph while the canvas still shows another gra
   let sessionGraphReads = 0;
   const fetch = vi.fn(async (path: string, init?: RequestInit) => {
     let body: unknown;
-    if (init?.method === 'POST') body = {};
+    // The server names the notified agents; here the shell-only case.
+    if (init?.method === 'POST') body = { notified: [] };
     else if (path === '/api/products') body = [{ ...product, id: 'demo' }];
     else if (path === '/api/products/demo')
       body = { product, graphs: [canvasGraph, graph], current: canvasGraph.id };
@@ -329,7 +332,26 @@ it('loads and decides the session graph while the canvas still shows another gra
   expect(JSON.parse(decisionCalls[0][1]!.body as string)).toEqual({
     decision: 'approved',
   });
+  expect(terminal.textContent).toContain(
+    'Approved — no agent was running to notify',
+  );
 });
+
+it.each([
+  ['an empty list', { notified: [] }],
+  ['no result', undefined],
+])(
+  'never claims a notification for %s (shell-only session)',
+  async (_, result) => {
+    decide.mockResolvedValueOnce(result);
+    await act(async () => render());
+    await click('Approve');
+    expect(container.textContent).toContain(
+      'Approved — no agent was running to notify',
+    );
+    expect(container.textContent).not.toContain('has been notified');
+  },
+);
 
 it('never approves when Enter submits the comment form', async () => {
   await act(async () => render());

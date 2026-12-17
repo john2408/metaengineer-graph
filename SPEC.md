@@ -456,8 +456,10 @@ connection); the graph switcher moves into the rail.
   hints **Tell the agent what to change**. A second explicit Reject accepts
   an empty comment. Decisions use the existing UI API for the session's graph;
   terminal input never decides gates. Refresh removes the decided gate and
-  shows **Approved — the agent has been notified** or **Rejected — the agent
-  has been notified** inline for about four seconds.
+  shows **Approved — the agent has been notified** (or **Rejected — …**)
+  inline for about four seconds. The decision response lists the notified
+  sessions; when it is empty (a shell or another tool in the foreground) the
+  text is **Approved — no agent was running to notify**.
 - Use the Studio surfaces and amber accent in both themes, named keyboard
   controls, and shared NeedsYou / EvidenceList rendering. The terminal refits
   its remaining height as the bar changes, keeping its last line visible when

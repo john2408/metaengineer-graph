@@ -422,6 +422,10 @@ it.each(['approved', 'rejected'] as const)(
       { kind: 'local', hostname: 'test-host', reason: 'Test loopback host' },
     );
     expect(response.writeHead).toHaveBeenCalledWith(200, expect.anything());
+    // The response names exactly the notified sessions; the UI relies on it.
+    expect(JSON.parse(response.end.mock.calls[0][0]).notified).toEqual(
+      notified,
+    );
     for (const { proc, notify } of checks) {
       if (notify)
         expect(proc.write).toHaveBeenCalledExactlyOnceWith(

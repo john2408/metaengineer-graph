@@ -468,8 +468,14 @@ export async function api(
         input.decision as Decision['decision'],
         input.comment as string | undefined,
       );
-      sessions.notifyGate(parts[1], parts[3], parts[5], node.decision!);
-      json(response, 200, node);
+      // Only agents in the foreground are told; shells and other tools never are.
+      const notified = sessions.notifyGate(
+        parts[1],
+        parts[3],
+        parts[5],
+        node.decision!,
+      );
+      json(response, 200, { ...node, notified });
       return;
     }
   }
