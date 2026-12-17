@@ -11,6 +11,12 @@ MetaEngineer Graph is a local workspace for graph-driven product development. Pl
   <img src="docs/images/light-graph.png" alt="The real bike-shop work graph with Claude implementation steps, Codex reviews and two human gates">
 </picture>
 
+## Watch: how to use it in 60 seconds
+
+[![Play the 60-second how-to video: install, build and review with agents, decide at gates, and run the offline swarm demo](docs/images/how-to-video.webp)](https://john2408.github.io/metaengineer-graph/#getting-started-in-60-seconds)
+
+Install, agents that build and review, human gates, and the offline swarm demo, in one minute ([watch on the docs site](https://john2408.github.io/metaengineer-graph/#getting-started-in-60-seconds); music: “Tranquil Mindscape” by HoliznaCC0, [CC0 1.0](https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/)).
+
 ## See it in action: the bike-shop demo
 
 This saved run starts with a human asking for a bicycle-shop website in a Claude terminal linked to a new graph. The product is `website-demo`: a monorepo with one repository, `website-demo-repo`.
