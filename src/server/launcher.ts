@@ -474,6 +474,16 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // Phase 2: long-running operations must never hold the graph lock.
     let warning: string | undefined;
     try {
+      // Name the reason before any checkout: the shim refuses a symlinked
+      // spec or cwd component with only exit code 1 (Invariant 8).
+      for (const path of [
+        workPath(dir, graphId, id, 'launch.json'),
+        first.worktree!.path,
+      ]) {
+        const link = symlinkedComponent(path);
+        if (link)
+          throw new Error(`Worker path goes through a symlink: ${link}`);
+      }
       // The version check runs a CLI (up to 5 s): also outside the lock.
       await addPlannedWorktree(dir, first.worktree!, (repoPath, args) =>
         checkout(dir, graphId, id, repoPath, args),
@@ -522,12 +532,6 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
             ? workPath(dir, graphId, id, 'last.md')
             : undefined;
         const specPath = workPath(dir, graphId, id, 'launch.json');
-        // Name the reason here: the shim refuses symlinks silently (exit code 1).
-        for (const path of [specPath, cwd]) {
-          const link = symlinkedComponent(path);
-          if (link)
-            throw new Error(`Worker path goes through a symlink: ${link}`);
-        }
         writeJson(specPath, {
           id,
           launchToken: row.launchToken,

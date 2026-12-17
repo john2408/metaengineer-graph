@@ -247,10 +247,14 @@ it('[ps] runs fake workers when the home path goes through a symlink', async () 
 
 it('fails a worker with the symlinked component instead of a bare shim exit', async () => {
   symlinkSync(f.root, join(f.root, 'alias'));
-  const real = worktrees.worktreeCwd;
-  vi.spyOn(worktrees, 'worktreeCwd').mockImplementation((d, w) =>
-    real(d, w).replace(f.root, join(f.root, 'alias')),
-  );
+  const real = worktrees.planWorktree;
+  vi.spyOn(worktrees, 'planWorktree').mockImplementation((...args) => {
+    const planned = real(...args);
+    return {
+      ...planned,
+      path: planned.path.replace(f.root, join(f.root, 'alias')),
+    };
+  });
   writeJson(join(dir, 'swarm-items.json'), [
     { id: 'item-0', title: 'Item 0', brief: 'FAKE_WRITE item-0.html item 0' },
   ]);
@@ -268,6 +272,8 @@ it('fails a worker with the symlinked component instead of a bare shim exit', as
     `Worker path goes through a symlink: ${join(f.root, 'alias')}`,
   );
   expect(row.shim).toBeUndefined();
+  expect(row.checkout).toBeUndefined();
+  expect(existsSync(row.worktree!.path)).toBe(false);
   expect(existsSync(workPath(dir, 'swarm-demo', row.id, 'launch.json'))).toBe(
     false,
   );
