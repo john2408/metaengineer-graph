@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { HarnessStatus } from '../server/harnessStatus.js';
 import type {
   GraphMeta,
   GraphTemplate,
@@ -26,6 +27,25 @@ function storedHarness(): Harness {
     /* Storage is optional. */
   }
   return 'claude';
+}
+/** "2.1.351" or "not found"; empty while unknown, so nothing flickers. */
+export function harnessNote(status?: HarnessStatus) {
+  if (!status) return '';
+  if (!status.found) return 'not found';
+  return status.version ?? 'installed';
+}
+/** One line for harnesses that only run as swarm workers, e.g. Antigravity. */
+export function workerOnlyNote(status: HarnessStatus) {
+  const name = status.id === 'antigravity' ? 'Antigravity' : status.id;
+  const state = status.found
+    ? `${name} ${status.version ?? 'installed'}`
+    : `${name} not found`;
+  const role = status.sandboxed
+    ? 'swarm worker'
+    : status.readOnlyEnforced
+      ? 'swarm reviewer; implementing needs allowUnsandboxed in product.json'
+      : 'swarm worker only with allowUnsandboxed in product.json';
+  return `${state} · ${role}`;
 }
 /** Mirrors the server's worktree slug so the preview names the real folder. */
 export function previewSlug(title: string) {
@@ -95,6 +115,9 @@ export function NewSession({
   const [harness, setHarness] = useState<Harness>(storedHarness);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [detected, setDetected] = useState<HarnessStatus[]>([]);
+  const statusOf = (id: string) => detected.find((s) => s.id === id);
+  const workerOnly = detected.filter((s) => !s.interactive && s.id !== 'fake');
   function choose(id: string, list = templates) {
     setChoice(id);
     const template = list.find((t) => t.id === id);
@@ -134,6 +157,17 @@ export function NewSession({
     };
     // Load once per product; choose() only reads the fetched list.
   }, [productId]);
+  // After the templates request, so that one is always issued first.
+  useEffect(() => {
+    let cancelled = false;
+    // Advisory only: the session shell's PATH can differ from the server's.
+    void request<HarnessStatus[]>('/harnesses')
+      .then((values) => !cancelled && setDetected(values))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const template = templates.find((t) => t.id === choice);
   // A template choice must resolve before submitting, or it would silently
   // start a blank graph.
@@ -355,22 +389,37 @@ export function NewSession({
           <fieldset className="session-agents">
             <legend>Agent</legend>
             <div className="segmented">
-              {HARNESSES.map((h) => (
-                <label
-                  key={h}
-                  className={`segment harness-${h} ${harness === h ? 'selected' : ''}`}
-                >
-                  <input
-                    type="radio"
-                    name="harness"
-                    value={h}
-                    checked={harness === h}
-                    onChange={() => setHarness(h)}
-                  />
-                  {h === 'shell' ? 'Shell only' : h}
-                </label>
-              ))}
+              {HARNESSES.map((h) => {
+                const note = h === 'shell' ? '' : harnessNote(statusOf(h));
+                const missing = statusOf(h)?.found === false;
+                return (
+                  <label
+                    key={h}
+                    className={`segment harness-${h} ${harness === h ? 'selected' : ''} ${missing ? 'missing' : ''}`}
+                    title={
+                      missing
+                        ? `${h} was not found on the server's PATH; it may still start if your shell finds it.`
+                        : undefined
+                    }
+                  >
+                    <input
+                      type="radio"
+                      name="harness"
+                      value={h}
+                      checked={harness === h}
+                      onChange={() => setHarness(h)}
+                    />
+                    {h === 'shell' ? 'Shell only' : h}
+                    {note && <small className="segment-note">{note}</small>}
+                  </label>
+                );
+              })}
             </div>
+            {workerOnly.map((s) => (
+              <small key={s.id} className="session-agent-note">
+                {workerOnlyNote(s)}
+              </small>
+            ))}
           </fieldset>
           {error && (
             <p className="error" role="alert">

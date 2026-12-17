@@ -23,6 +23,7 @@ import type {
 import type { SessionRegistry } from './terminal.js';
 import type { SessionInput } from '../core/types.js';
 import { listDirectories } from './directories.js';
+import { harnessStatus } from './harnessStatus.js';
 import { installExample } from '../core/examples.js';
 import {
   listTemplates,
@@ -138,6 +139,11 @@ export async function api(
   if (url.pathname === '/api/info') {
     if (method !== 'GET') json(response, 405, { error: 'Method not allowed' });
     else json(response, 200, hostInfo);
+    return;
+  }
+  if (url.pathname === '/api/harnesses') {
+    if (method !== 'GET') json(response, 405, { error: 'Method not allowed' });
+    else json(response, 200, await harnessStatus());
     return;
   }
   if (url.pathname === '/api/fs/dirs') {
