@@ -13,7 +13,7 @@ MetaEngineer Graph is a local workspace for graph-driven product development. Pl
 
 ## Watch: how to use it in 60 seconds
 
-[![Play the 60-second how-to video: install, build and review with agents, decide at gates, and run the offline swarm demo](docs/images/how-to-video.webp)](https://john2408.github.io/metaengineer-graph/#getting-started-in-60-seconds)
+[![Play the one-minute how-to video: install, pick your agent CLI, approve at a gate, and run three agents in parallel in the offline swarm demo](docs/images/how-to-video.webp)](https://john2408.github.io/metaengineer-graph/#getting-started-in-60-seconds)
 
 Install, agents that build and review, human gates, and the offline swarm demo, in one minute ([watch on the docs site](https://john2408.github.io/metaengineer-graph/#getting-started-in-60-seconds); music: “Tranquil Mindscape” by HoliznaCC0, [CC0 1.0](https://freemusicarchive.org/music/holiznacc0/public-domain-lofi/tranquil-mindscape-lofi-happy-reflection/)).
 
