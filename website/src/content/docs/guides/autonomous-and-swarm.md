@@ -53,7 +53,8 @@ line to open the result in the app and approve it.
    `--harnesses` are used in turn, one per item. `--max` (1 to 20, default 3)
    limits how many of this node's workers run at once. `--reviewer <id>`
    records the harness meant for the independent review; it must not be one of
-   `--harnesses`.
+   `--harnesses`. Review runs are not available yet: review the branches
+   yourself or with your terminal agent.
 
 3. Switch on **Autonomous mode** (below). Workers start within the budgets.
 
@@ -94,7 +95,8 @@ Select a work graph and open **Overview**. Set the four budgets, then switch on
 
 Minutes per run count active time since you switched on; time waiting at a
 human gate does not count. Tokens come from each CLI's own report. A CLI that
-reports none counts as unknown, never as 0, so the total reads "≥ …".
+reports none counts as unknown, never as 0: the chip reads "≥ … tokens" when
+some runs were measured, or "tokens unknown" when none were.
 
 While it runs:
 
@@ -123,8 +125,7 @@ Workers use the harness adapters described in
 [Connect your harnesses](../connect-harnesses/#as-autonomous-workers). Claude
 Code, Codex and fake run sandboxed. OpenCode, Antigravity implement runs and
 your own `harnesses.json` commands start only when the product's
-`product.json` sets `allowUnsandboxed: true`. Antigravity counts as a read-only
-reviewer without it.
+`product.json` sets `allowUnsandboxed: true`.
 
 ## What workers can and cannot do
 

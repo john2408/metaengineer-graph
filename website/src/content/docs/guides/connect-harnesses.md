@@ -49,6 +49,10 @@ Each built-in adapter records whether its CLI is sandboxed. That comes from
 escape tests on a real machine: an implement run must not write outside its own
 worktree, and a review run must not write at all.
 
+Swarm workers today are implement runs. Review runs by a separate reviewer
+harness are not available yet; the Review column says which harnesses will
+qualify as read-only reviewers.
+
 | Harness       | Implement (writes code)  | Review (read-only)       | Notes                                                                              |
 | ------------- | ------------------------ | ------------------------ | ---------------------------------------------------------------------------------- |
 | `claude`      | sandboxed                | read-only enforced       | Writes only in the worktree and Claude Code's own temp folder `/tmp/claude-<uid>/` |
@@ -79,20 +83,27 @@ waits, and `FAKE_FAIL <reason>` fails the run. Other lines are ignored.
 
 `allowUnsandboxed` is a field in the product's `product.json`, in
 `$METAENGINEER_HOME/<product>/product.json`. It is not part of the product
-rules text (AGENTS.md) and has no switch in the app. Add it by hand:
+rules text (AGENTS.md) and has no switch in the app. Add it by hand to the
+existing file, next to the fields that are already there:
 
 ```json
 {
   "name": "Bike shop",
   "pattern": "monorepo",
-  "repos": [],
+  "repos": [
+    {
+      "name": "site",
+      "path": "/Users/alex/code/bike-shop-site"
+    }
+  ],
   "createdAt": "2026-12-01T09:00:00.000Z",
   "allowUnsandboxed": true
 }
 ```
 
 With it, the app also starts OpenCode, Antigravity implement runs and
-`harnesses.json` commands as workers. They then run with your local
+`harnesses.json` commands as workers (and, once review runs exist, OpenCode
+and your own commands as reviewers). They then run with your local
 permissions. Without it, such a run fails before any worktree or process is
 created, with a reason like
 `Harness opencode is not sandboxed; product requires allowUnsandboxed: true`.
