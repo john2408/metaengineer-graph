@@ -12,7 +12,7 @@ export function NodeCard({
   node: LayoutNode;
   state: NodeState;
   occupied: boolean;
-  /** Running swarm workers of this node; the caller already shows it Running. */
+  /** Running swarm workers; the caller passes them only for a running node. */
   workers?: number;
 }) {
   const human = state.owner === 'human',

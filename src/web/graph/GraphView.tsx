@@ -149,7 +149,7 @@ export function GraphView({
               node={node}
               state={state}
               occupied={occupied.has(node.id)}
-              workers={running}
+              workers={state.status === 'running' ? running : 0}
             />
           </g>
         );

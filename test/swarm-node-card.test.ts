@@ -93,6 +93,7 @@ it('keeps a node decided or done as stored while workers still report', () => {
   });
   const view = render(g, new Map([['items', 1]]));
   expect(view.card('items').getAttribute('class')).toContain('status-done');
+  expect(view.status('items')).toBe('✓ Done');
   expect(view.owner('items')).toBe('swarm · codex, fake');
   expect(view.avatar('items')).toBe('X');
 });
