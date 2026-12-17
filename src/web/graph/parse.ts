@@ -1,22 +1,32 @@
 import type { GraphEvent } from '../../core/types.js';
 export { parseGraph } from '../../core/mermaid.js';
 // The badge letter names the harness, except review steps show R so reviewers
-// stand out; the badge colour still shows which harness reviews.
+// stand out; the badge colour still shows which harness reviews. Harnesses
+// without their own colour (antigravity, fake, harnesses.json ids) share
+// "other" but keep their own letter and label, never "?".
+const known: Record<string, { initial: string; label?: string }> = {
+  claude: { initial: 'C' },
+  codex: { initial: 'X' },
+  opencode: { initial: 'O' },
+  antigravity: { initial: 'A' },
+  fake: { initial: 'F', label: 'Fake (demo)' },
+};
+const coloured = ['claude', 'codex', 'opencode'];
 export function harnessInfo(agent = '', role?: string) {
   const [name, model] = agent.split(':');
-  const harness = ['claude', 'codex', 'opencode'].includes(name)
-    ? name
-    : 'other';
-  const initial = (
-    { claude: 'C', codex: 'X', opencode: 'O', other: '?' } as Record<
-      string,
-      string
-    >
-  )[harness];
+  const harness = coloured.includes(name) ? name : 'other';
+  const initial = Object.hasOwn(known, name)
+    ? known[name].initial
+    : /^[a-z]/i.test(name)
+      ? name[0].toUpperCase()
+      : '?';
+  const label =
+    (Object.hasOwn(known, name) ? known[name].label : undefined) ??
+    (name || 'unassigned');
   return {
     harness,
     initial: role === 'review' ? 'R' : initial,
-    label: `${name || 'unassigned'}${model ? ` · ${model}` : ''}`,
+    label: `${label}${model ? ` · ${model}` : ''}`,
   };
 }
 export function sessionTracks(events: GraphEvent[]) {
