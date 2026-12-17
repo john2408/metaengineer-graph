@@ -8,12 +8,39 @@ import {
   templateOrigin,
 } from '../src/web/NewSession.js';
 import { request } from '../src/web/api.js';
+import type { HarnessStatus } from '../src/server/harnessStatus.js';
 
 vi.mock('../src/web/api.js', () => ({
   request: vi.fn(),
   errorText: (error: Error) => error.message,
 }));
 let root: Root, container: HTMLDivElement;
+const status = (
+  id: string,
+  found: boolean,
+  version: string | null,
+  extra: Partial<HarnessStatus> = {},
+): HarnessStatus => ({
+  id,
+  found,
+  version,
+  testedVersion: '1.0.0',
+  sandboxed: true,
+  readOnlyEnforced: true,
+  interactive: true,
+  ...extra,
+});
+// Invented versions; detection itself is covered in harness-status.test.ts.
+const harnesses: HarnessStatus[] = [
+  status('claude', true, '9.1.0'),
+  status('codex', true, null),
+  status('opencode', false, null, { sandboxed: false }),
+  status('antigravity', true, '7.2.3', {
+    sandboxed: false,
+    interactive: false,
+  }),
+  status('fake', true, null, { interactive: false }),
+];
 const created = vi.fn();
 beforeEach(async () => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true);
@@ -21,25 +48,27 @@ beforeEach(async () => {
   container = document.createElement('div');
   document.body.append(container);
   root = createRoot(container);
-  vi.mocked(request).mockImplementation(async (_path, body) =>
-    body === undefined
-      ? [
-          {
-            id: 'bug-fix',
-            title: 'Bug fix',
-            description: 'Reproduce first',
-            source: 'Built-in',
-            worktree: false,
-          },
-          {
-            id: 'existing',
-            title: 'Custom',
-            description: 'Product steps',
-            source: 'Product',
-            worktree: true,
-          },
-        ]
-      : { id: 'session-new' },
+  vi.mocked(request).mockImplementation(async (path, body) =>
+    path === '/harnesses'
+      ? harnesses
+      : body === undefined
+        ? [
+            {
+              id: 'bug-fix',
+              title: 'Bug fix',
+              description: 'Reproduce first',
+              source: 'Built-in',
+              worktree: false,
+            },
+            {
+              id: 'existing',
+              title: 'Custom',
+              description: 'Product steps',
+              source: 'Product',
+              worktree: true,
+            },
+          ]
+        : { id: 'session-new' },
   );
   await act(async () =>
     root.render(
@@ -389,4 +418,30 @@ it('cannot submit a preselected template before it has loaded', async () => {
     '/products/demo/sessions',
     expect.objectContaining({ templateId: 'issue-triage' }),
   );
+});
+
+it('shows detected harnesses in the agent picker without blocking a missing one', () => {
+  const segments = [
+    ...container.querySelectorAll<HTMLLabelElement>('.session-agents .segment'),
+  ];
+  expect(segments.map((s) => s.textContent)).toEqual([
+    'claude9.1.0',
+    'codexinstalled',
+    'opencodenot found',
+    'Shell only',
+  ]);
+  const missing = segments[2];
+  expect(missing.classList.contains('missing')).toBe(true);
+  expect(missing.title).toMatch(/not found on the server's PATH/);
+  expect(missing.querySelector('input')!.disabled).toBe(false);
+  // Antigravity is a swarm worker only: a note, never an interactive choice.
+  expect(
+    [...container.querySelectorAll('.session-agent-note')].map(
+      (n) => n.textContent,
+    ),
+  ).toEqual([
+    'Antigravity 7.2.3 · swarm reviewer; implementing needs allowUnsandboxed in product.json',
+  ]);
+  expect(container.querySelector('input[value="antigravity"]')).toBeNull();
+  expect(container.querySelector('input[value="fake"]')).toBeNull();
 });
