@@ -818,7 +818,8 @@ export function terminals(home: string) {
       decision: Decision,
     ) {
       const data = gateNotification(node, decision);
-      for (const session of this.notifyAgents(product, graphId, data))
+      const notified = this.notifyAgents(product, graphId, data);
+      for (const session of notified)
         appendEvent(productDir(home, product), graphId, {
           ts: new Date().toISOString(),
           node,
@@ -827,6 +828,7 @@ export function terminals(home: string) {
           by: 'ui',
           note: data,
         });
+      return notified;
     },
     prepareSwarmNotification(product: string, graphId: string) {
       // The node-pty foreground getter can consult the OS. Snapshot it before

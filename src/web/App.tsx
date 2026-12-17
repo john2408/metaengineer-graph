@@ -369,11 +369,12 @@ export function App() {
     decision: Decision['decision'],
     comment: string,
   ) {
-    await request(
+    const result = await request<{ notified?: string[] }>(
       `/products/${productId}/graphs/${decisionGraphId}/nodes/${node}/decision`,
       { decision, ...(comment ? { comment } : {}) },
     );
     setRevision((r) => r + 1);
+    return { notified: result.notified ?? [] };
   }
   const hiddenSessions = productId ? closedSessions(productId) : [];
   const visibleSessions = sessions.filter(
@@ -744,7 +745,9 @@ export function App() {
                   request(`/products/${productId}/graphs/${id}/template`, {})
                 }
                 onOpen={(id) => void openGraph(id)}
-                onDecide={(...args) => decide(graph!.id, ...args)}
+                onDecide={async (...args) => {
+                  await decide(graph!.id, ...args);
+                }}
                 sessions={visibleSessions}
                 onTerminal={(session) => {
                   if (session) selectSession(session);

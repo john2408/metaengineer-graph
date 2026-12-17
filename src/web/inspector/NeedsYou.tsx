@@ -9,10 +9,11 @@ export type Decide = (
   decision: Decision['decision'],
   comment: string,
 ) => Promise<void>;
+/** Resolves with the terminal sessions whose agent was told, when known. */
 export type GraphDecide = (
   graphId: string,
   ...args: Parameters<Decide>
-) => Promise<void>;
+) => Promise<void | { notified: string[] }>;
 export function NeedsYou({
   graph,
   nodeId,

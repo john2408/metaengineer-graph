@@ -91,9 +91,13 @@ export function TerminalNeedsYou({
             ),
           }}
           onDecide={async (node, decision, comment) => {
-            await onDecide(graph.id, node, decision, comment);
+            const result = await onDecide(graph.id, node, decision, comment);
+            const verb = decision === 'approved' ? 'Approved' : 'Rejected';
+            // The server tells only agents in the foreground, never shells.
             setConfirmation({
-              message: `${decision === 'approved' ? 'Approved' : 'Rejected'} — the agent has been notified`,
+              message: result?.notified.length
+                ? `${verb} — the agent has been notified`
+                : `${verb} — no agent was running to notify`,
             });
           }}
         />
