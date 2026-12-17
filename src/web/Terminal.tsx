@@ -33,8 +33,10 @@ export function Terminal({
   // The socket is shared by every terminal and binds to one session per
   // `terminal` message. Until the server confirms this session with
   // `terminal-ready`, input and resize would reach no session ("Invalid
-  // terminal message") or the previously attached one. Ready sends the size.
+  // terminal message") or the previously attached one. Ready sends the size
+  // and the keystrokes typed meanwhile, in order.
   const attached = useRef<WebSocket | null>(null);
+  const pending = useRef('');
   const [started, setStarted] = useState(false);
   const [ready, setReady] = useState(false);
   const [exited, setExited] = useState(false);
@@ -71,6 +73,7 @@ export function Terminal({
       const ws = currentSocket.current;
       if (ws && ws === attached.current && ws.readyState === WebSocket.OPEN)
         ws.send(JSON.stringify({ type: 'input', data }));
+      else pending.current = (pending.current + data).slice(-4096);
     });
     const resize = terminal.onResize(({ cols, rows }) => {
       const ws = currentSocket.current;
@@ -129,6 +132,11 @@ export function Terminal({
           socket.send(
             JSON.stringify({ type: 'resize', cols: t.cols, rows: t.rows }),
           );
+          if (pending.current && !message.exited)
+            socket.send(
+              JSON.stringify({ type: 'input', data: pending.current }),
+            );
+          pending.current = '';
         }
       }
       if (message.type === 'error')
