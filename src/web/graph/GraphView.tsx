@@ -11,12 +11,15 @@ export function GraphView({
   selected,
   onSelect,
   sessions,
+  workers,
 }: {
   graph: Graph;
   layout: Layout;
   selected: string | null;
   onSelect: (id: string | null) => void;
   sessions: TerminalSession[];
+  /** Running swarm workers per node id. */
+  workers?: Map<string, number>;
 }) {
   const [hover, setHover] = useState<string | null>(null),
     focus = hover ?? selected;
@@ -101,14 +104,22 @@ export function GraphView({
         );
       })}
       {layout.nodes.map((node) => {
-        const state = graph.nodes[node.id],
+        const stored = graph.nodes[node.id],
+          reported = workers?.get(node.id) ?? 0,
+          // Workers run while the node itself may still read pending. A node
+          // in any other state keeps its own status, text and label.
+          state =
+            reported > 0 && stored.status === 'pending'
+              ? { ...stored, status: 'running' as const }
+              : stored,
+          running = state.status === 'running' ? reported : 0,
           human = state.owner === 'human';
         return (
           <g
             key={node.id}
             role="button"
             tabIndex={0}
-            aria-label={`${node.label}, ${state.status}`}
+            aria-label={`${node.label}, ${state.status}${running ? `, ${running} ${running === 1 ? 'worker' : 'workers'} running` : ''}`}
             aria-pressed={selected === node.id}
             className={`graph-node ${human ? 'human' : 'agent'} status-${state.status} ${focus && focus !== node.id ? 'dimmed' : ''} ${selected === node.id ? 'selected' : ''}`}
             transform={`translate(${node.x - node.width / 2} ${node.y - node.height / 2})`}
@@ -140,6 +151,7 @@ export function GraphView({
               node={node}
               state={state}
               occupied={occupied.has(node.id)}
+              workers={running}
             />
           </g>
         );

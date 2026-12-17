@@ -81,6 +81,10 @@ export function Canvas({
   }, [graph?.mermaid, direction]);
   const layout = result.layout;
   const empty = !graph || !Object.keys(graph.nodes).length;
+  const runningWorkers = new Map<string, number>();
+  for (const row of workView?.work ?? [])
+    if (row.result === 'running')
+      runningWorkers.set(row.node, (runningWorkers.get(row.node) ?? 0) + 1);
   const zoomKey = `mg-zoom:${storageKey}`;
   useEffect(() => {
     const observer = new ResizeObserver((entries) => {
@@ -325,6 +329,7 @@ export function Canvas({
                   onSelect(id);
                 }}
                 sessions={sessions}
+                workers={runningWorkers}
               />
             </div>
           </>

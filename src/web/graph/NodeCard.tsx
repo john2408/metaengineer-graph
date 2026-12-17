@@ -7,13 +7,26 @@ export function NodeCard({
   node,
   state,
   occupied,
+  workers = 0,
 }: {
   node: LayoutNode;
   state: NodeState;
   occupied: boolean;
+  /** Running swarm workers; the caller passes them only for a running node. */
+  workers?: number;
 }) {
   const human = state.owner === 'human',
-    info = harnessInfo(state.agent, state.role),
+    // A swarm node without an agent of its own is run by its worker harnesses.
+    swarmAgent =
+      !state.agent && state.swarm?.harnesses.length
+        ? state.swarm.harnesses.length === 1
+          ? state.swarm.harnesses[0]
+          : `swarm · ${state.swarm.harnesses.join(', ')}`
+        : undefined,
+    info = harnessInfo(swarmAgent ?? state.agent, state.role),
+    avatar = swarmAgent
+      ? harnessInfo(state.swarm!.harnesses[0], state.role)
+      : info,
     lines = wrapLabel(node.label);
   const owner = human ? 'human' : info.label;
   const status =
@@ -21,7 +34,9 @@ export function NodeCard({
       ? 'Rejected'
       : state.decision?.decision === 'approved'
         ? 'Approved'
-        : statusLabel[state.status];
+        : workers > 0
+          ? `${workers} running`
+          : statusLabel[state.status];
   const symbol =
     state.status === 'done'
       ? '✓'
@@ -58,12 +73,12 @@ export function NodeCard({
         />
       )}
       <g
-        className={`node-avatar ${human ? 'avatar-human' : `harness-${info.harness}`}`}
+        className={`node-avatar ${human ? 'avatar-human' : `harness-${avatar.harness}`}`}
         transform={`translate(30 ${node.height / 2})`}
       >
         <circle r="16" />
         <text textAnchor="middle" y="4">
-          {human ? '◇' : info.initial}
+          {human ? '◇' : avatar.initial}
         </text>
       </g>
       <text className="node-id" x="57" y="18">
