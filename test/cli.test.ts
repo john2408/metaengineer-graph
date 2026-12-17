@@ -96,7 +96,9 @@ it('parses example options and installs or lists examples outside a product', ()
   const installed = cli(['example'], undefined, f.root);
   expect(installed.status, installed.stderr).toBe(0);
   expect(installed.stdout).toContain(join(f.home, 'bike-shop'));
-  expect(installed.stdout).toContain('127.0.0.1:4410');
+  // The CLI cannot know the app's port (PORT may differ): no fixed URL.
+  expect(installed.stdout).not.toContain('4410');
+  expect(installed.stdout).toContain('tokenised URL that npm start printed');
   const custom = cli(
     ['example', 'bike-shop', '--id', 'custom', '--repo', 'site', '--json'],
     undefined,
