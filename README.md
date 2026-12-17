@@ -142,6 +142,33 @@ Templates default to `worktree: true` and branch prefix `work/`. Optional prompt
 harness starts; starting a shell sends no prompt. **Save as template** in Overview
 saves to the product. Template instances have fresh pending state.
 
+## Autonomous mode and swarm
+
+A swarm node fans one agent node out into independent items. Each item runs as
+its own short agent run (a worker) on its own branch and worktree. Autonomous
+mode lets the app start those workers for one graph, within budgets you set in
+**Overview**: agents at once, minutes per agent, minutes per run and tokens.
+Humans still decide every gate; swarm commands never merge.
+
+```sh
+mg node set work-items --swarm --items file:swarm-items.json --harnesses codex,claude --max 3
+mg swarm start work-items
+mg swarm wait work-items --timeout 600
+mg swarm collect work-items
+```
+
+Workers use only sandboxed harnesses (Claude Code, Codex, fake) unless the
+product's `product.json` sets `allowUnsandboxed: true`. Try it offline, with no
+API key or agent CLI:
+
+```sh
+npm run demo:swarm
+```
+
+Read [Autonomous mode and swarm](https://john2408.github.io/metaengineer-graph/guides/autonomous-and-swarm/)
+and [Connect your harnesses](https://john2408.github.io/metaengineer-graph/guides/connect-harnesses/),
+and the [offline swarm demo](examples/swarm-demo/README.md).
+
 ## Security model
 
 The server binds only to **127.0.0.1**. A random startup token protects every API request and app WebSocket. Host checks reject DNS rebinding; API requests with an Origin must match the app, and WebSockets require its exact Origin, including port. The UI stores the token in session storage and removes it from the URL. Development HMR also uses a startup-token HttpOnly, SameSite=Strict cookie.
@@ -167,54 +194,3 @@ Read the [documentation](https://john2408.github.io/metaengineer-graph/), [speci
 ## License
 
 [Apache-2.0](LICENSE). See [NOTICE](NOTICE) and [trademark terms](TRADEMARK.md).
-
-### Swarm (autonomous mode, Phase A)
-
-In a work graph's Overview, **Autonomous mode** sets the four budgets before
-switching on. The title chip shows time, agents and measured or unknown token
-usage; **Stop** turns autonomy off and stops queued and running workers. Switching
-off alone lets running workers finish within their own limits. The rail shows
-agents running and stuck workers; click **stuck** to select their node. The demo
-can be watched in the app.
-
-Fan out an agent node into independent worktree branches. An items file inside
-its product is a JSON array of `{ id, title, brief, paths? }` (at most 100 items).
-
-```sh
-mg node set work-items --swarm --items file:swarm-items.json --harnesses fake --max 3
-mg swarm start work-items
-mg swarm wait work-items --timeout 120
-mg swarm collect work-items --json
-mg swarm redo work-items --items item-02 --note "Address the feedback"
-```
-
-Each command accepts `--graph <id>` and `--json`. Start queues only items with no
-previous implement rows; repeat calls skip them. You may edit the items file
-after starting: an added item gets its round-1 row on the next start, while
-existing items are never re-queued. Removing an item keeps its rows and it still
-appears in collect. Redo advances only named,
-finished items to their next round. The current row is the latest row in the
-highest round, including a supervisor retry in that same round. Finished means
-that row is delivered, failed or stopped and no row of the item is still queued
-or running. Wait exits 0 for all delivered, 5 for finished with failures/stops,
-4 for timeout, and 1 for an error. Collect is read-only and reports unknown token
-usage explicitly.
-
-Only the server launcher starts workers, while autonomy is on and within both
-the graph's parallel budget and the node's maximum. In Phase A, collect the
-branches and use the graph's **existing human gate** before an ordinary merge.
-Swarm commands never merge or operate a gate.
-
-Try the [offline swarm demo](examples/swarm-demo/README.md), with no API key:
-
-```sh
-npm run demo:swarm
-```
-
-After `npm ci`, the demo can run from sources with `tsx`; `npm run build` is
-optional. It uses the built server and CLI when both are available and needs no
-UI build.
-
-The script uses a temporary home, enables autonomy through the authenticated UI
-API, runs three fake workers, then stops at `approve: waiting_human`. It leaves
-the home in place and prints how to open it in the app for human approval.

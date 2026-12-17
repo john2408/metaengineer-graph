@@ -64,6 +64,8 @@ There is no `mg work start`. Only the server launcher starts registered rows,
 while graph autonomy is on and within its parallel budget. Unsandboxed harnesses
 require `allowUnsandboxed: true` in `product.json`; reviewers require enforced
 read-only mode unless the same opt-in is set.
+See [Connect your harnesses](../../guides/connect-harnesses/) and
+[Autonomous mode and swarm](../../guides/autonomous-and-swarm/).
 
 Workers receive `MG_WORK`, without the product/session variables or app token.
 When `MG_WORK` is set, `mark`, `evidence`, `gate open|wait`, `graph new|write`,
