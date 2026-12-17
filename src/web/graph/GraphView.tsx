@@ -104,13 +104,15 @@ export function GraphView({
         );
       })}
       {layout.nodes.map((node) => {
-        const running = workers?.get(node.id) ?? 0,
-          stored = graph.nodes[node.id],
-          // Workers run while the node itself may still read pending.
+        const stored = graph.nodes[node.id],
+          reported = workers?.get(node.id) ?? 0,
+          // Workers run while the node itself may still read pending. A node
+          // in any other state keeps its own status, text and label.
           state =
-            running > 0 && stored.status === 'pending'
+            reported > 0 && stored.status === 'pending'
               ? { ...stored, status: 'running' as const }
               : stored,
+          running = state.status === 'running' ? reported : 0,
           human = state.owner === 'human';
         return (
           <g
@@ -149,7 +151,7 @@ export function GraphView({
               node={node}
               state={state}
               occupied={occupied.has(node.id)}
-              workers={state.status === 'running' ? running : 0}
+              workers={running}
             />
           </g>
         );
