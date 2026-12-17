@@ -96,7 +96,8 @@ function fakeSocket() {
   return { socket, sent, receive };
 }
 function mount(strict = false) {
-  const root = createRoot(document.createElement('div'));
+  const container = document.createElement('div');
+  const root = createRoot(container);
   const render = (id: string, socket: WebSocket) =>
     act(async () => {
       const terminal = createElement(Terminal, {
@@ -111,7 +112,11 @@ function mount(strict = false) {
         strict ? createElement(StrictMode, null, terminal) : terminal,
       );
     });
-  return { render, unmount: () => act(async () => root.unmount()) };
+  const click = (selector: string) =>
+    act(async () =>
+      container.querySelector<HTMLButtonElement>(selector)!.click(),
+    );
+  return { render, click, unmount: () => act(async () => root.unmount()) };
 }
 const ready = (id: string, exited = false) => ({
   type: 'terminal-ready',
@@ -179,16 +184,25 @@ it('waits for the new socket after a reconnect and drops typing into an exited s
   stubBrowser();
   const first = fakeSocket(),
     second = fakeSocket();
-  const { render, unmount } = mount();
+  const { render, click, unmount } = mount();
   try {
     await render('one', first.socket);
     await first.receive(ready('one'));
+    first.sent.length = 0;
+    await click('.harness-codex');
+    expect(first.sent).toEqual([
+      { type: 'quick', harness: 'codex' },
+      { type: 'input', data: 'codex\r' },
+    ]);
     first.sent.length = 0;
     // Reconnect: the old socket is gone; the new one is not attached yet.
     await render('one', second.socket);
     handlers.data('a');
     handlers.resize({ cols: 60, rows: 10 });
     expect(first.sent).toEqual([]);
+    expect(second.sent).toEqual([{ type: 'terminal', session: 'one' }]);
+    // A quick button types only on the attached socket.
+    await click('.harness-codex');
     expect(second.sent).toEqual([{ type: 'terminal', session: 'one' }]);
     // The server reports the session exited meanwhile: nothing is typed.
     second.sent.length = 0;

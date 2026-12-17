@@ -157,8 +157,11 @@ export function Terminal({
     };
   }, [socket, started, session.id]);
   function command(name: string) {
-    socket?.send(JSON.stringify({ type: 'quick', harness: name }));
-    socket?.send(JSON.stringify({ type: 'input', data: `${name}\r` }));
+    // `ready` can lag a socket change by one render; check the attachment.
+    const ws = attached.current;
+    if (!ws || ws !== socket || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ type: 'quick', harness: name }));
+    ws.send(JSON.stringify({ type: 'input', data: `${name}\r` }));
     term.current?.focus();
   }
   return (
