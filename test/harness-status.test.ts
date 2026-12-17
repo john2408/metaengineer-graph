@@ -70,9 +70,19 @@ it('only looks up plain names and ignores non-executable files', () => {
   expect(onPath('../codex', f.repo)).toBe(false);
   expect(onPath('sh', '/bin')).toBe(true);
   expect(versionToken('no version here')).toBeUndefined();
-  // A numeric secret before the version never becomes the version.
-  expect(versionToken('TOKEN=123.456.789\nclaude 2.1.346')).toBeUndefined();
-  expect(versionToken('key 1.2.3.4.5')).toBeUndefined();
-  expect(versionToken('\nv2.1.346 (Claude Code)')).toBe('2.1.346');
-  expect(versionToken('agy 1.5.12')).toBe('1.5.12');
+  // A numeric secret before or instead of the version never becomes the version.
+  for (const secret of [
+    'TOKEN=123.456.789\nclaude 2.1.346',
+    'TOKEN: 123.456.789',
+    'API_KEY = 123.456.789',
+    'KEY 123.456.789',
+    'key 1.2.3.4.5',
+  ])
+    expect(versionToken(secret, ['claude'])).toBeUndefined();
+  expect(versionToken('\nv2.1.346 (Claude Code)', ['claude'])).toBe('2.1.346');
+  expect(versionToken('codex-cli 4.5.6-beta.2', ['codex'])).toBe(
+    '4.5.6-beta.2',
+  );
+  expect(versionToken('agy 1.5.12', ['antigravity', 'agy'])).toBe('1.5.12');
+  expect(versionToken('claude 1.2.3', ['c.*'])).toBeUndefined();
 });

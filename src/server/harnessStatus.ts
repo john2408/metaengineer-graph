@@ -39,23 +39,29 @@ export function onPath(bin: string, path = process.env.PATH ?? '') {
     });
 }
 /**
- * Keep only a standalone version token from the first output line, so the
+ * Keep only a version token that starts the first output line, optionally
+ * after the CLI's own name (`codex-cli 4.5.6`, `agy 1.5.12`, `v2.1.0`), so the
  * response can never carry paths, env or a secret that merely looks numeric
- * (e.g. `TOKEN=1.2.3`): the token must start the line or follow a space, "(" or "v".
+ * (`TOKEN: 1.2.3`, `KEY=1.2.3`).
  */
-export function versionToken(output: string) {
+export function versionToken(output: string, names: string[] = []) {
   const line = output.split(/\r?\n/).find((l) => l.trim()) ?? '';
-  return /(?:^|[\s(v])(\d{1,6}\.\d{1,6}(?:\.\d{1,6})?(?:-[0-9A-Za-z.]{1,32})?)(?=$|[\s),])/.exec(
-    line,
-  )?.[1];
+  const prefix = names
+    .filter((n) => /^[a-z][a-z0-9-]*$/.test(n))
+    .map((n) => `${n}(?:-cli)?\\s+`)
+    .join('|');
+  return new RegExp(
+    `^\\s*(?:${prefix || '(?!)'})?v?(\\d{1,6}\\.\\d{1,6}(?:\\.\\d{1,6})?(?:-[0-9A-Za-z.]{1,32})?)(?=$|\\s)`,
+  ).exec(line)?.[1];
 }
-function version(command: string[]) {
+function version(command: string[], names: string[]) {
   return new Promise<string | null>((done) => {
     const child = execFile(
       command[0],
       command.slice(1),
       { encoding: 'utf8', timeout: 3000, maxBuffer: 64 * 1024 },
-      (error, stdout) => done(error ? null : (versionToken(stdout) ?? null)),
+      (error, stdout) =>
+        done(error ? null : (versionToken(stdout, names) ?? null)),
     );
     // Close stdin so a CLI waiting for input sees EOF instead of hanging.
     child.stdin?.end();
@@ -69,7 +75,7 @@ async function detect(adapter: HarnessAdapter): Promise<HarnessStatus> {
     found,
     version:
       found && adapter.versionCommand
-        ? await version(adapter.versionCommand)
+        ? await version(adapter.versionCommand, [adapter.id, bin!])
         : null,
     testedVersion: adapter.sandbox.testedVersion,
     sandboxed: adapter.sandbox.sandboxed,
