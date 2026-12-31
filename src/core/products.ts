@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readdirSync,
   readFileSync,
@@ -10,7 +11,14 @@ import {
   symlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, isAbsolute, join, resolve } from 'node:path';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import {
@@ -60,7 +68,16 @@ function skillSource(name: string) {
   const root = fileURLToPath(new URL('../../skills/', import.meta.url));
   return readFileSync(join(root, name, 'SKILL.md'), 'utf8');
 }
-function checkRepo(repo: ProductInput['repos'][number]) {
+/** Real path of the deepest existing ancestor, plus the missing rest. */
+function realish(path: string): string {
+  const parent = dirname(path);
+  if (existsSync(path)) return realpathSync(path);
+  return parent === path ? path : join(realish(parent), basename(path));
+}
+function checkRepo(repo: ProductInput['repos'][number], product: string) {
+  const rel = relative(realish(product), realish(repo.path));
+  if (!rel || (!rel.startsWith('..') && !isAbsolute(rel)))
+    throw new Error(`Repo path must be outside the product: ${repo.path}`);
   if (repo.mode === 'existing') {
     try {
       const top = execFileSync(
@@ -73,6 +90,8 @@ function checkRepo(repo: ProductInput['repos'][number]) {
       throw new Error(`Not a git repo root: ${repo.path}`);
     }
   } else if (repo.mode === 'new') {
+    if (lstatSync(repo.path, { throwIfNoEntry: false })?.isSymbolicLink())
+      throw new Error(`New repo path must not be a symlink: ${repo.path}`);
     if (existsSync(repo.path) && readdirSync(repo.path).length)
       throw new Error('New repo path must be absent or empty');
   } else throw new Error('Repo mode must be existing or new');
@@ -111,7 +130,7 @@ export function createProduct(
     if (paths.has(resolve(repo.path)))
       throw new Error('Repo paths must be unique');
     paths.add(resolve(repo.path));
-    checkRepo(repo);
+    checkRepo(repo, target);
   }
   mkdirSync(home, { recursive: true });
   const staging = safePath(home, `.tmp-${randomUUID()}`);
@@ -147,38 +166,42 @@ export function createProduct(
     rmSync(staging, { recursive: true, force: true });
   }
 }
-/** Link one more repo into an existing multirepo product. */
-export function addRepo(
-  dir: string,
-  repo: ProductInput['repos'][number],
-): Product {
+/** Link more repos into an existing multirepo product, all or nothing. */
+export function addRepos(dir: string, repos: ProductInput['repos']): Product {
   const product = readProduct(dir);
   if (product.pattern === 'monorepo')
     throw new Error('Monorepo products have exactly one repo');
-  validateId(repo.name);
-  if (typeof repo.path !== 'string' || !isAbsolute(repo.path))
-    throw new Error('Repo path must be absolute');
-  if (product.repos.some((r) => r.name === repo.name))
-    throw new Error(`Repo ${repo.name} already exists`);
-  const path = existsSync(repo.path)
-    ? realpathSync(repo.path)
-    : resolve(repo.path);
-  if (product.repos.some((r) => r.path === path))
-    throw new Error('Repo paths must be unique');
-  checkRepo(repo);
-  const link = safePath(dir, 'repos', repo.name);
-  if (existsSync(link)) throw new Error(`repos/${repo.name} already exists`);
+  if (!repos.length) throw new Error('No repos to add');
+  const names = new Set(product.repos.map((r) => r.name));
+  const paths = new Set(product.repos.map((r) => r.path));
+  for (const repo of repos) {
+    validateId(repo.name);
+    if (typeof repo.path !== 'string' || !isAbsolute(repo.path))
+      throw new Error('Repo path must be absolute');
+    if (names.has(repo.name))
+      throw new Error(`Repo ${repo.name} already exists`);
+    names.add(repo.name);
+    const path = realish(repo.path);
+    if (paths.has(path)) throw new Error('Repo paths must be unique');
+    paths.add(path);
+    checkRepo(repo, dir);
+    if (lstatSync(safePath(dir, 'repos', repo.name), { throwIfNoEntry: false }))
+      throw new Error(`repos/${repo.name} already exists`);
+  }
   mkdirSync(safePath(dir, 'repos'), { recursive: true });
-  linkRepo(repo, link);
+  for (const repo of repos) linkRepo(repo, safePath(dir, 'repos', repo.name));
   const next: Product = {
     ...product,
     repos: [
       ...product.repos,
-      { name: repo.name, path: realpathSync(repo.path) },
+      ...repos.map((r) => ({ name: r.name, path: realpathSync(r.path) })),
     ],
   };
   writeJson(safePath(dir, 'product.json'), next);
   return next;
+}
+export function addRepo(dir: string, repo: ProductInput['repos'][number]) {
+  return addRepos(dir, [repo]);
 }
 /** Overwrite a product's copied skills with the tool's current ones. */
 export function syncSkills(dir: string): string[] {

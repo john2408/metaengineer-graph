@@ -4,6 +4,7 @@ import {
   mkdirSync,
   readFileSync,
   realpathSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -272,4 +273,107 @@ it('keeps single-value options strict while --repo repeats', () => {
   expect(() => parseArgs(['--graph', 'a', '--graph', 'b'])).toThrow(
     /Duplicate/,
   );
+});
+
+it('never runs git init through a symlinked repo path', () => {
+  const target = join(f.root, 'target');
+  mkdirSync(target);
+  symlinkSync(target, join(f.root, 'link'), 'dir');
+  const result = cli([
+    'product',
+    'init',
+    'shop',
+    '--pattern',
+    'monorepo',
+    '--repo',
+    'app=link',
+  ]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/Not a git repo root/);
+  expect(() =>
+    createProduct(f.home, {
+      id: 'shop',
+      name: 'Shop',
+      pattern: 'monorepo',
+      repos: [{ name: 'app', path: join(f.root, 'link'), mode: 'new' }],
+      rules: '',
+    }),
+  ).toThrow(/must not be a symlink/);
+  expect(existsSync(join(target, '.git'))).toBe(false);
+  expect(existsSync(join(f.home, 'shop'))).toBe(false);
+});
+
+it('rejects repo paths inside the product before writing anything', () => {
+  const inside = join(f.home, 'shop', 'app');
+  const result = cli([
+    'product',
+    'init',
+    'shop',
+    '--pattern',
+    'monorepo',
+    '--repo',
+    `app=${inside}`,
+  ]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/outside the product/);
+  expect(existsSync(join(f.home, 'shop'))).toBe(false);
+  createProduct(f.home, {
+    id: 'multi',
+    name: 'Multi',
+    pattern: 'multirepo',
+    repos: [{ name: 'app', path: f.repo, mode: 'existing' }],
+    rules: '',
+  });
+  expect(() =>
+    addRepo(join(f.home, 'multi'), {
+      name: 'docs',
+      path: join(f.home, 'multi', 'docs'),
+      mode: 'new',
+    }),
+  ).toThrow(/outside the product/);
+  expect(existsSync(join(f.home, 'multi', 'docs'))).toBe(false);
+});
+
+it('applies repeated --add-repo all or nothing', () => {
+  createProduct(f.home, {
+    id: 'multi',
+    name: 'Multi',
+    pattern: 'multirepo',
+    repos: [{ name: 'app', path: f.repo, mode: 'existing' }],
+    rules: '',
+  });
+  const dir = join(f.home, 'multi');
+  const before = readFileSync(join(dir, 'product.json'), 'utf8');
+  gitRepo('api');
+  const result = cli([
+    'product',
+    'init',
+    'multi',
+    '--add-repo',
+    'api=api',
+    '--add-repo',
+    'docs=fresh/docs',
+    '--add-repo',
+    'app=other',
+  ]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/Repo app already exists/);
+  expect(readFileSync(join(dir, 'product.json'), 'utf8')).toBe(before);
+  expect(existsSync(join(dir, 'repos/api'))).toBe(false);
+  expect(existsSync(join(f.root, 'fresh'))).toBe(false);
+  const ok = cli([
+    'product',
+    'init',
+    'multi',
+    '--add-repo',
+    'api=api',
+    '--add-repo',
+    'docs=fresh/docs',
+  ]);
+  expect(ok.status, ok.stderr).toBe(0);
+  expect(readProduct(dir).repos.map((r) => r.name)).toEqual([
+    'app',
+    'api',
+    'docs',
+  ]);
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   createGraph,
@@ -15,7 +15,7 @@ import {
   writeGraph,
 } from '../core/graphs.js';
 import {
-  addRepo,
+  addRepos,
   createProduct,
   findProduct,
   homeDir,
@@ -154,9 +154,10 @@ async function main() {
         if (at < 1 || at === spec.length - 1)
           throw new Error(`--${option} must be <name>=<path>`);
         const path = resolve(spec.slice(at + 1));
+        // A symlink is never "new": git init would write through it.
+        const entry = lstatSync(path, { throwIfNoEntry: false });
         const empty =
-          !existsSync(path) ||
-          (statSync(path).isDirectory() && !readdirSync(path).length);
+          !entry || (entry.isDirectory() && !readdirSync(path).length);
         return {
           name: spec.slice(0, at),
           path,
@@ -173,8 +174,7 @@ async function main() {
         throw new Error(
           `Product ${id} does not exist; create it with --pattern and --repo`,
         );
-      let product: Product | undefined;
-      for (const repo of repos('add-repo')) product = addRepo(target, repo);
+      const product = addRepos(target, repos('add-repo'));
       emit(
         { id, ...product },
         `Added ${args.values('add-repo').length} repo(s) to ${id}: ${target}`,
