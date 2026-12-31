@@ -16,6 +16,7 @@ import { watchProductFile } from './productFiles.js';
 import { detectHost } from './host.js';
 import { checkAll } from '../core/autonomy.js';
 import { createLauncher } from './launcher.js';
+import { createLedgerMirror } from '../core/mirror.js';
 
 export interface AppOptions {
   home: string;
@@ -28,6 +29,8 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
   let vite: ViteDevServer | undefined;
   const webRoot = fileURLToPath(new URL('../web/', import.meta.url));
   const ptys = terminals(home);
+  // The single ledger writer, shared by the launcher and the rebuild route.
+  const mirror = createLedgerMirror();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
   const authorized = (candidate: string | undefined | null) => {
     if (!candidate) return false;
@@ -57,7 +60,7 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
           json(response, 403, { error: 'Invalid Origin' });
           return;
         }
-        await api(request, response, url, home, ptys, hostInfo);
+        await api(request, response, url, home, ptys, hostInfo, mirror);
         return;
       }
       if (dev && authorized(url.searchParams.get('token'))) {
@@ -302,6 +305,7 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
   }
   const launcher = createLauncher(home, {
     startupToken: token,
+    mirror,
     prepareSwarmNotification: (product, graph) =>
       ptys.prepareSwarmNotification(product, graph),
   });
@@ -312,7 +316,9 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
     origin,
     token,
     async close() {
-      launcher.stop();
+      // No tick may mirror after the record is cleared: wait, then close.
+      await launcher.stop();
+      mirror.close();
       clearInterval(autonomyCheck);
       stopWatching();
       ptys.close();

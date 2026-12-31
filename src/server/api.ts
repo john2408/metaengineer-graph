@@ -39,6 +39,7 @@ import {
 import { readAutonomy, turnOn, turnOff } from '../core/autonomy.js';
 
 import { listWork, requestStop, stopAll, type WorkRow } from '../core/work.js';
+import type { LedgerMirror } from '../core/mirror.js';
 
 // An explicit allowlist: new registry internals must never leak to the browser.
 function safeWork(row: WorkRow) {
@@ -119,6 +120,7 @@ export async function api(
   home: string,
   sessions: SessionRegistry,
   hostInfo: HostInfo,
+  mirror?: LedgerMirror,
 ) {
   const parts = url.pathname.split('/').slice(2).map(decodeURIComponent);
   const method = request.method;
@@ -256,6 +258,18 @@ export async function api(
     // An archived graph is never current in the workspace.
     if (!active.some((g) => g.id === current)) current = active[0]?.id ?? null;
     json(response, 200, { product, graphs, current });
+    return;
+  }
+  if (parts[2] === 'ledger' && parts[3] === 'rebuild' && parts.length === 4) {
+    if (method !== 'POST') json(response, 405, { error: 'Method not allowed' });
+    else if (!mirror)
+      json(response, 503, { error: 'No ledger writer in this server' });
+    else {
+      if (Object.keys(await body(request)).length)
+        throw new Error('Expected an empty JSON object');
+      // The launcher's mirror is the server's only ledger writer.
+      json(response, 200, mirror.rebuild(dir));
+    }
     return;
   }
   if (parts[2] === 'current' && parts.length === 3 && method === 'POST') {

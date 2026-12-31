@@ -28,6 +28,7 @@ import {
   accountBudgetsLocked,
 } from '../core/supervise.js';
 import { productDir, readProduct } from '../core/products.js';
+import { createLedgerMirror, type LedgerMirror } from '../core/mirror.js';
 import type { WorkRow } from '../core/types.js';
 import {
   applyExitLocked,
@@ -76,6 +77,8 @@ interface LauncherOptions {
   };
   /** Limit for one `git worktree add` (default 120 s, as before). */
   checkoutTimeoutMs?: number;
+  /** The server's single ledger writer (default: one owned by this launcher). */
+  mirror?: LedgerMirror;
 }
 // Invariant 9: no product/session metadata or alias of the app token reaches a worker.
 export function workerEnv(
@@ -133,6 +136,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
   const intervalMs = options.intervalMs ?? 2000,
     shimPath = options.shimPath ?? workerScript;
   const checkoutTimeoutMs = options.checkoutTimeoutMs ?? 120_000;
+  const mirror = options.mirror ?? createLedgerMirror();
   const versions = new Map<string, string | undefined>();
   const escalations = new Map<string, number>();
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -659,6 +663,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       graphId: string;
       observed: ReturnType<typeof observeWork>;
     }[] = [];
+    const products: string[] = [];
     try {
       // The worker shim refuses every symlinked path component (Invariant 8),
       // so canonicalize the home itself (e.g. /tmp -> /private/tmp on macOS).
@@ -669,6 +674,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         try {
           const dir = productDir(root, product.name);
           readProduct(dir);
+          products.push(dir);
           for (const graphId of supervisedGraphs(dir)) {
             try {
               checks.push({
@@ -718,6 +724,15 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         /* Retry next tick. */
       }
     }
+    // Mirror after every row change this tick observed or made: reconciliation,
+    // launches and stops requested since the last tick (CLI or API).
+    for (const dir of products) {
+      try {
+        mirror.sync(dir);
+      } catch {
+        /* The files stay authoritative; the next tick retries the mirror. */
+      }
+    }
   }
   function tick(): Promise<void> {
     ticking ??= runTick().finally(() => {
@@ -727,6 +742,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
   }
   return {
     tick,
+    mirror,
     start() {
       if (!timer) {
         void tick().catch(() => {}); // Reconcile immediately on restart.
@@ -738,9 +754,12 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         timer.unref();
       }
     },
-    stop() {
+    /** Stops the timer and waits for an in-flight tick, so no tick runs after. */
+    async stop() {
       if (timer) clearInterval(timer);
       timer = undefined;
+      await ticking?.catch(() => {});
+      if (!options.mirror) mirror.close();
     },
   };
 }
