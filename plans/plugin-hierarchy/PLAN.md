@@ -96,16 +96,18 @@ agent can unset. The new rule:
   in the UI; the server then issues the master capability, which the CLI keeps **outside the product**
   (`$METAENGINEER_HOME/.secrets/master-<run>.token`, mode 600) and which expires with the run.
   Every launch class gets a read-deny rule for `$METAENGINEER_HOME/.secrets/`, and an escape
-  test per adapter proves a sandboxed agent cannot read it (`canProtectSecrets`); chat approval
-  (D2) is available only in runs whose agents all pass it (read-only-enforced reviewers such as
-  Antigravity included: they must pass the read test too). There is one active master per run:
+  test per adapter proves a sandboxed agent cannot read it (`canProtectSecrets`); a run
+  is **chat-eligible** only when every non-master agent is sandboxed or a read-only-enforced
+  reviewer (Antigravity) **and** has passed `canProtectSecrets`. Chat approval (D2) and
+  autonomy-on from chat (D3) exist only in chat-eligible runs; this is the one rule used
+  everywhere in this plan. There is one active master per run:
   `mg` resolves the token from the product's active run, so it works in a plugin shell where
   the environment does not persist; `attach` on a run that already has a master is refused
   unless the human confirms a replacement in the UI. Any unsandboxed process running as the
-  user could use that token; this is why chat approval is off in runs with any agent that is neither sandboxed nor a
-  read-only-enforced reviewer, or that fails `canProtectSecrets`. Gate nonces reach an attached master through
+  user could use that token; this is why only chat-eligible runs allow chat approval. Gate nonces reach an attached master through
   `mg run watch --follow`, a long-poll on the API authenticated by the master capability, not
-  through PTY typing. The launcher never passes any capability to children (`workerEnv`
+  through PTY typing. The launcher never forwards a parent's capability to a child (children get their own, fresh
+  capability) (`workerEnv`
   strips `MG_*`, `src/server/launcher.ts:84-95`).
 - **API only with a capability:** when a capability is present, the CLI makes every change
   through the server API and never writes graph files itself. `/api/agent/*` accepts
@@ -185,8 +187,9 @@ agent can unset. The new rule:
 review → verify` per item), so it is not a new, unapproved plan. It inherits the run's
   autonomy, and its budget is carved from the parent's remaining budget inside the
   supervisor's budget transaction; the run total never grows. Trigger: more than `childAfter`
-  items waiting (default 3) or a gate decision not picked up within `childAfterMinutes`
-  (default 5). The parent node shows the child graph as a link and completes when it does.
+  items waiting (default 3) or items released by an already decided gate are not picked up within
+  `childAfterMinutes` (default 5); the child takes over those items, the gate itself was
+  decided by the human. The parent node shows the child graph as a link and completes when it does.
   Anything outside the template is a deviation: the orchestrator stops and asks.
 - `mg run watch [--follow] [--json]`: the master's view (agents by parent, stale heartbeats,
   claimed vs verified, gates waiting). The master skill relays gates to the human in chat.
@@ -198,7 +201,7 @@ review → verify` per item), so it is not a new, unapproved plan. It inherits t
   - Codex: `.codex-plugin/plugin.json` + `.agents/plugins/marketplace.json`.
   - OpenCode: `.opencode/plugins/metaengineer-graph.js` registering the skills directory.
 - Skills: `graph-create`, `graph-run`, `graph-architecture` (existing); `product-init`
-  (ships with slice 4); `graph-master`, `graph-orchestrate`, `graph-autonomous` (slice 19).
+  (ships with slice 4); `graph-master`, `graph-orchestrate`, `graph-autonomous` (slice 20).
 - The plugin needs the `mg` CLI. Skills check `mg --version`; if it is missing they show the
   one-line `mg install` command (D5) and run it only after the user agrees.
 - `mg product init <name> --pattern monorepo|multirepo --repo <name>=<path> [...]
@@ -230,9 +233,7 @@ review → verify` per item), so it is not a new, unapproved plan. It inherits t
   master's `mg run watch --follow`). The master
   records the approval with `mg gate approve <node> --nonce <n> --quote "<human's words>"`.
   The server accepts it only with the master capability, a valid nonce for that gate, a
-  non-empty quote, a non-irreversible gate, and only when every non-master agent in the run is
-  sandboxed, or read-only-enforced for reviewers (Antigravity), and has passed
-  `canProtectSecrets`. The quote is an audit note, not proof that the human wrote it; the UI shows it and
+  non-empty quote, a non-irreversible gate, and only in a chat-eligible run (§2). The quote is an audit note, not proof that the human wrote it; the UI shows it and
   can overrule. The tamper check learns the `chat` channel (decision + nonce event pair).
 - **Autonomy on from the master (D3):** same mechanism: `mg autonomy on --nonce --quote`,
   `by: 'chat'`; `turnOn` and `checkAutonomy` (`src/core/autonomy.ts:56-81, 192-195`) accept
@@ -350,15 +351,15 @@ autonomous`, the real-mode guide and the workshop text.
 
 ## Superseded invariants
 
-| Old rule (plans/autonomous-swarm/PLAN.md, SPEC.md) | New wording                                                                                                                           |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| No new runtime dependency and no database          | No new npm dependency; a local SQLite ledger via built-in `node:sqlite` (SPEC.md:285 "deferred until cross-run history" now applies). |
-| No CLI path decides a gate                         | Only the UI, or the master capability with a server nonce on a `chat` gate; never an irreversible gate.                               |
-| Only the UI turns autonomy on                      | The UI, or the master capability with a server nonce. Others can only turn it off.                                                    |
-| Nothing is launched outside the launcher           | Unchanged; orchestrators and children are launched by the launcher too.                                                               |
-| No graph-structure change while autonomy is on     | Unchanged for the run graph; child sub-graphs come only from the fixed template.                                                      |
-| No push or PR (Decision 7)                         | `mg pr open` and `mg pr merge` behind exact-SHA gates; no deploys.                                                                    |
-| Only sandboxed adapters work autonomously          | Workers and orchestrators sandboxed; reviewers may be read-only-enforced (Antigravity).                                               |
+| Old rule (plans/autonomous-swarm/PLAN.md, SPEC.md) | New wording                                                                                                                                                                                                                    |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| No new runtime dependency and no database          | No new runtime npm dependency of the tool (the example may depend on PGlite, the tool only as a devDependency); a local SQLite ledger via built-in `node:sqlite` (SPEC.md:285 "deferred until cross-run history" now applies). |
+| No CLI path decides a gate                         | Only the UI, or the master capability with a server nonce on a `chat` gate; never an irreversible gate.                                                                                                                        |
+| Only the UI turns autonomy on                      | The UI, or the master capability with a server nonce. Others can only turn it off.                                                                                                                                             |
+| Nothing is launched outside the launcher           | Unchanged; orchestrators and children are launched by the launcher too.                                                                                                                                                        |
+| No graph-structure change while autonomy is on     | Unchanged for the run graph; child sub-graphs come only from the fixed template.                                                                                                                                               |
+| No push or PR (Decision 7)                         | `mg pr open` and `mg pr merge` behind exact-SHA gates; no deploys.                                                                                                                                                             |
+| Only sandboxed adapters work autonomously          | Workers and orchestrators sandboxed; reviewers may be read-only-enforced (Antigravity).                                                                                                                                        |
 
 `SPEC.md` and the README security section are updated in the slice that changes each rule.
 
@@ -443,18 +444,18 @@ Parallel lanes: {1→2→3}, {4}, {4b}, {5→6→7}, {8→9→9b, 10→11→12, 
 
 ## Decisions for John
 
-| #   | Decision                                | Recommendation                                                                                                                                                                                                                                                          |
-| --- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| D1  | SQLite engine                           | Node 22.13+ with built-in `node:sqlite` (Node 20 is end of life): no new dependency. Alternative: `better-sqlite3`.                                                                                                                                                     |
-| D2  | Chat approval of gates by the master    | Yes, with a server nonce per gate, opt-in per gate, quote stored as an audit note, UI overrule, never for irreversible gates, only when all other agents are sandboxed or read-only-enforced reviewers (Antigravity). Alternative: UI only, the master relays the link. |
-| D3  | Who turns autonomy on                   | The UI, or the master with the same nonce mechanism.                                                                                                                                                                                                                    |
-| D4  | Remote PR steps                         | In scope, behind exact-SHA gates, through `gh`. Deploys stay out.                                                                                                                                                                                                       |
-| D5  | Distribution of the `mg` CLI and server | A prebuilt package attached to each GitHub release; `npx -y <release URL> mg install` once, pinned to the plugin version, writes a stable `mg`: no npm account or token, no global install. npm publishing stays optional for later.                                    |
-| D6  | Drop the triage template                | Yes.                                                                                                                                                                                                                                                                    |
-| D7  | Implementers and reviewers              | Claude Opus subagents and Codex in parallel lanes; every PR reviewed by the other model; GO on the final commit.                                                                                                                                                        |
-| D9  | Grok and further clients                | Generic adapter (`harnesses.json`) now; built-in adapter only after a spike shows a headless mode.                                                                                                                                                                      |
-| D10 | Database of the E2E example             | PGlite in-process by default (no Docker), a real local Postgres (development database on the user's machine) via `DATABASE_URL` optional.                                                                                                                               |
-| D8  | Child orchestrators                     | Only from a fixed template over items of an approved node, inherited autonomy, carved budget. Alternative: a human gate per child graph.                                                                                                                                |
+| #   | Decision                                | Recommendation                                                                                                                                                                                                                                                                                                  |
+| --- | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| D1  | SQLite engine                           | Node 22.13+ with built-in `node:sqlite` (Node 20 is end of life): no new dependency. Alternative: `better-sqlite3`.                                                                                                                                                                                             |
+| D2  | Chat approval of gates by the master    | Yes, with a server nonce per gate, opt-in per gate, quote stored as an audit note, UI overrule, never for irreversible gates, only in chat-eligible runs (every non-master agent sandboxed or a read-only-enforced reviewer, and passed `canProtectSecrets`). Alternative: UI only, the master relays the link. |
+| D3  | Who turns autonomy on                   | The UI, or the master with the same nonce mechanism, in chat-eligible runs only.                                                                                                                                                                                                                                |
+| D4  | Remote PR steps                         | In scope, behind exact-SHA gates, through `gh`. Deploys stay out.                                                                                                                                                                                                                                               |
+| D5  | Distribution of the `mg` CLI and server | A prebuilt package attached to each GitHub release; `npx -y <release URL> mg install` once, pinned to the plugin version, writes a stable `mg`: no npm account or token, no global install. npm publishing stays optional for later.                                                                            |
+| D6  | Drop the triage template                | Yes.                                                                                                                                                                                                                                                                                                            |
+| D7  | Implementers and reviewers              | Claude Opus subagents and Codex in parallel lanes; every PR reviewed by the other model; GO on the final commit.                                                                                                                                                                                                |
+| D9  | Grok and further clients                | Generic adapter (`harnesses.json`) now; built-in adapter only after a spike shows a headless mode.                                                                                                                                                                                                              |
+| D10 | Database of the E2E example             | PGlite in-process by default (no Docker), a real local Postgres (development database on the user's machine) via `DATABASE_URL` optional.                                                                                                                                                                       |
+| D8  | Child orchestrators                     | Only from a fixed template over items of an approved node, inherited autonomy, carved budget. Alternative: a human gate per child graph.                                                                                                                                                                        |
 
 ## Spike outcomes
 
@@ -471,8 +472,7 @@ Parallel lanes: {1→2→3}, {4}, {4b}, {5→6→7}, {8→9→9b, 10→11→12, 
   `ledger.ts`, tests on 22 and 24.
 - A harness sandbox may not reach `127.0.0.1`: that harness cannot orchestrate (spike in 8).
 - Chat approval weakens "only a human in the UI decides". Mitigation: nonce, opt-in, audit
-  note, overrule, irreversible excluded, only runs whose agents are sandboxed or read-only-
-  enforced reviewers and pass `canProtectSecrets`.
+  note, overrule, irreversible excluded, chat-eligible runs only (§2).
 - Native subagents bypass the ledger on harnesses without a blocking hook: documented limit.
 - Plugin formats of Codex and OpenCode change fast: generated from one source, drift check.
 
