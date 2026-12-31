@@ -9,6 +9,7 @@ import type { WorkView } from '../src/server/api.js';
 import type { WorkControls } from '../src/web/inspector/Autonomy.js';
 vi.mock('../src/web/api.js', () => ({
   token: 'test-token',
+  startGraph: null,
   request: vi.fn(),
   errorText: (e: Error) => e.message,
 }));

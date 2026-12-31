@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { basename, dirname, resolve } from 'node:path';
 import {
   createGraph,
   addEvidence,
@@ -41,6 +41,13 @@ import {
   formatSwarm,
 } from '../core/swarm.js';
 import { listWork, requestStop, stopAll } from '../core/work.js';
+import { findServer, noServerMessage, serverUrl } from '../core/server.js';
+import {
+  openBrowser,
+  parsePort,
+  serveDetached,
+  serveForeground,
+} from './serve.js';
 import {
   listTemplates,
   refreshTemplates,
@@ -51,6 +58,8 @@ const help = `MetaEngineer Graph — mg
 
 Run inside a product, or use --product <dir>. Add --json for structured output.
 
+mg serve [--port <n>] [--detach]   (start or find the app server; prints its URL)
+mg open [graph]                    (start the server if needed and open the app)
 mg graph list
 mg graph new <id> --title "<title>" [--kind work|architecture] [--description "…"]
 mg graph write <id> [--file <path> | stdin]
@@ -85,6 +94,7 @@ mg example --list
 Node defaults: --graph, then MG_GRAPH, then the shared current graph.
 MG_SESSION attributes marks, gate opens and evidence to their terminal session.
 Humans decide gates in the UI. Gate wait exits: 0 approved, 3 rejected, 4 timeout.
+Swarm start and redo need a running server (mg serve).
 Swarm wait exits: 0 all delivered, 5 failed/stopped, 4 timeout.
 `;
 
@@ -126,6 +136,50 @@ async function main() {
     );
   const emit = (value: unknown, plain: string) =>
     console.log(args.has('json') ? JSON.stringify(value) : plain);
+  if (command === 'serve' || command === 'open') {
+    // The URL carries the startup token, which agents must never receive.
+    if (process.env.MG_WORK || process.env.MG_SESSION)
+      throw new Error(
+        `mg ${command} prints the startup token; run it in your own shell, not in an agent session`,
+      );
+    if (command === 'serve') args.check(1, ['port', 'detach']);
+    else args.check(action === undefined ? 1 : 2, []);
+    const home = homeDir();
+    const port = parsePort(args.value('port'));
+    let state = await findServer(home);
+    if (!state && command === 'serve' && !args.has('detach')) {
+      await serveForeground(port);
+      return;
+    }
+    const started = !state;
+    state ??= await serveDetached(home, port);
+    let target: { product: string; graph: string } | undefined;
+    if (action !== undefined) {
+      const dir = findProduct(
+        resolve(args.value('product') ?? process.cwd()),
+        args.has('product') ? undefined : process.env.MG_PRODUCT,
+      );
+      if (resolve(dirname(dir)) !== home)
+        throw new Error(`${dir} is not in METAENGINEER_HOME (${home})`);
+      readGraph(dir, action);
+      target = { product: basename(dir), graph: action };
+    }
+    const url = serverUrl(state, target);
+    const status = started ? 'started' : 'already running';
+    const opened = command === 'open' && (await openBrowser(url));
+    emit(
+      {
+        url,
+        pid: state.pid,
+        started,
+        ...(command === 'open' ? { opened } : {}),
+      },
+      opened
+        ? `Opened MetaEngineer Graph (${status}, pid ${state.pid})`
+        : `MetaEngineer Graph ${status} (pid ${state.pid}): ${url}`,
+    );
+    return;
+  }
   if (command === 'example') {
     if (args.has('list')) {
       args.check(1, ['list']);
@@ -139,7 +193,7 @@ async function main() {
       });
       emit(
         product,
-        `Installed ${product.id}: ${productDir(home, product.id)}\nOpen the app with the tokenised URL that npm start printed, then select ${product.name}.`,
+        `Installed ${product.id}: ${productDir(home, product.id)}\nOpen the app with mg open (or the tokenised URL that npm start printed), then select ${product.name}.`,
       );
     }
     return;
@@ -391,6 +445,9 @@ async function main() {
     if (action === 'start' || action === 'redo') {
       if (action === 'redo' && !args.has('items'))
         throw new Error('--items is required');
+      // Only the server's launcher starts queued work; refuse to queue without it.
+      if (!(await findServer(dirname(dir))))
+        throw new Error(noServerMessage(dirname(dir)));
       const result =
         action === 'start'
           ? startSwarm(dir, graphId, id)

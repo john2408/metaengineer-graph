@@ -53,10 +53,11 @@ Requires **Node 22.13+ (22.x)**, npm, git, and at least one of `claude`, `codex`
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git
 cd metaengineer-graph
-npm ci && npm run build && npm start
+npm ci && npm run build
+bin/mg serve   # or: bin/mg open, to open the app in your browser
 ```
 
-Open the printed **tokenised URL**. The default address is `127.0.0.1:4410`; `PORT=4411 npm start` changes the port, and `PORT=0` selects a free one. On macOS the install script prepares node-pty’s prebuilt helper. Linux source builds need Python 3, make and a C++ compiler.
+Open the printed **tokenised URL**. `mg serve` starts the app server for `$METAENGINEER_HOME`, or prints the URL of the one already running there; `--detach` runs it in the background and `mg open [graph]` opens the browser. The default address is `127.0.0.1:4410`; `--port 4411` changes the port, and `--port 0` selects a free one. `npm start` still runs the build in the foreground. On macOS the install script prepares node-pty’s prebuilt helper. Linux source builds need Python 3, make and a C++ compiler.
 
 Try the demo: `mg example` (or `bin/mg example` from this checkout), then select **Bike shop demo** in the app. Or click **Open the bike-shop example** on the home screen.
 
@@ -190,7 +191,7 @@ npm run lint       # ESLint
 npm run format     # Prettier check
 npm test           # Vitest
 npm run build      # compiled server/CLI and Vite frontend
-npm start          # run the build
+npm start          # run the build (same server as mg serve)
 ```
 
 Run all contribution gates with `npm run typecheck && npm run lint && npm run format && npm test && npm run build`. Tests use temporary homes and git repositories. After building, `node test/acceptance.mjs` exercises the server and CLI over HTTP and WebSocket; it does not automate the browser UI.

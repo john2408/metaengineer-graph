@@ -1,8 +1,12 @@
 const url = new URL(window.location.href);
 const startup = url.searchParams.get('token');
-if (startup) {
-  sessionStorage.setItem('mg-token', startup);
-  url.searchParams.delete('token');
+// `mg open <graph>` adds product and graph; read them once, like the token.
+const startProduct = url.searchParams.get('product');
+export const startGraph = startProduct ? url.searchParams.get('graph') : null;
+if (startProduct) sessionStorage.setItem('mg-product', startProduct);
+if (startup || startProduct) {
+  if (startup) sessionStorage.setItem('mg-token', startup);
+  for (const key of ['token', 'product', 'graph']) url.searchParams.delete(key);
   history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
 }
 export const token = sessionStorage.getItem('mg-token') ?? '';

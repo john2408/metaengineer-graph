@@ -11,7 +11,7 @@ import type {
   SessionWithActivity,
   HostInfo,
 } from '../core/types.js';
-import { errorText, request, token } from './api.js';
+import { errorText, request, startGraph, token } from './api.js';
 import { Canvas } from './Canvas.js';
 import {
   RAIL_DEFAULT,
@@ -55,7 +55,7 @@ export function App() {
   const [product, setProduct] = useState<Product | null>(null);
   const [graphs, setGraphs] = useState<GraphMeta[]>([]);
   const [graph, setGraph] = useState<Graph | null>(null);
-  const [graphId, setGraphId] = useState<string | null>(null);
+  const [graphId, setGraphId] = useState<string | null>(startGraph);
   const [sessions, setSessions] = useState<SessionWithActivity[]>([]);
   const [deleting, setDeleting] = useState<TerminalSession | null>(null);
   const [deletingGraph, setDeletingGraph] = useState<GraphMeta | null>(null);
