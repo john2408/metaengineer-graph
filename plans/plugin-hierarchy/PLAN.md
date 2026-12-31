@@ -102,7 +102,8 @@ agent can unset. The new rule:
   `mg` resolves the token from the product's active run, so it works in a plugin shell where
   the environment does not persist; `attach` on a run that already has a master is refused
   unless the human confirms a replacement in the UI. Any unsandboxed process running as the
-  user could use that token; this is why chat approval is off in runs with unsandboxed agents. Gate nonces reach an attached master through
+  user could use that token; this is why chat approval is off in runs with any agent that is neither sandboxed nor a
+  read-only-enforced reviewer, or that fails `canProtectSecrets`. Gate nonces reach an attached master through
   `mg run watch --follow`, a long-poll on the API authenticated by the master capability, not
   through PTY typing. The launcher never passes any capability to children (`workerEnv`
   strips `MG_*`, `src/server/launcher.ts:84-95`).
@@ -230,7 +231,8 @@ review → verify` per item), so it is not a new, unapproved plan. It inherits t
   records the approval with `mg gate approve <node> --nonce <n> --quote "<human's words>"`.
   The server accepts it only with the master capability, a valid nonce for that gate, a
   non-empty quote, a non-irreversible gate, and only when every non-master agent in the run is
-  sandboxed, or read-only-enforced for reviewers (Antigravity). The quote is an audit note, not proof that the human wrote it; the UI shows it and
+  sandboxed, or read-only-enforced for reviewers (Antigravity), and has passed
+  `canProtectSecrets`. The quote is an audit note, not proof that the human wrote it; the UI shows it and
   can overrule. The tamper check learns the `chat` channel (decision + nonce event pair).
 - **Autonomy on from the master (D3):** same mechanism: `mg autonomy on --nonce --quote`,
   `by: 'chat'`; `turnOn` and `checkAutonomy` (`src/core/autonomy.ts:56-81, 192-195`) accept
@@ -451,7 +453,7 @@ Parallel lanes: {1→2→3}, {4}, {4b}, {5→6→7}, {8→9→9b, 10→11→12, 
 | D6  | Drop the triage template                | Yes.                                                                                                                                                                                                                                                                    |
 | D7  | Implementers and reviewers              | Claude Opus subagents and Codex in parallel lanes; every PR reviewed by the other model; GO on the final commit.                                                                                                                                                        |
 | D9  | Grok and further clients                | Generic adapter (`harnesses.json`) now; built-in adapter only after a spike shows a headless mode.                                                                                                                                                                      |
-| D10 | Database of the E2E example             | PGlite in-process by default (no Docker), real Postgres via `DATABASE_URL` optional.                                                                                                                                                                                    |
+| D10 | Database of the E2E example             | PGlite in-process by default (no Docker), a real local Postgres (development database on the user's machine) via `DATABASE_URL` optional.                                                                                                                               |
 | D8  | Child orchestrators                     | Only from a fixed template over items of an approved node, inherited autonomy, carved budget. Alternative: a human gate per child graph.                                                                                                                                |
 
 ## Spike outcomes
