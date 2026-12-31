@@ -5,7 +5,6 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
-  rmSync,
   symlinkSync,
   writeFileSync,
 } from 'node:fs';
@@ -213,30 +212,42 @@ it('FAKE_COPY copies multi-line fixtures byte for byte and refuses escapes', () 
 });
 
 it('FAKE_COPY refuses an example folder or fixtures root that is a symlink', () => {
+  // A temporary examples root: nothing is created under the repo's examples/.
+  const examples = join(f.root, 'examples');
   const outside = join(f.root, 'outside');
   mkdirSync(join(outside, 'fixtures'), { recursive: true });
   writeFileSync(join(outside, 'fixtures/secret.txt'), 'secret');
-  const tag = `zz-link-test-${process.pid}-${Date.now()}`;
-  const linkedExample = resolve('examples', `${tag}-a`);
-  const realExample = resolve('examples', `${tag}-b`);
-  symlinkSync(outside, linkedExample);
-  mkdirSync(realExample);
-  symlinkSync(join(outside, 'fixtures'), join(realExample, 'fixtures'));
-  try {
-    const cwd = join(f.root, 'work');
-    mkdirSync(cwd);
-    for (const example of [`${tag}-a`, `${tag}-b`]) {
-      const result = fake(cwd, `FAKE_COPY ${example}/secret.txt x.txt`);
-      expect(result.status, example).toBe(2);
-      expect(JSON.parse(result.stdout).evidence[0].summary).toMatch(
-        /symlink refused/,
-      );
-    }
-    expect(existsSync(join(cwd, 'x.txt'))).toBe(false);
-  } finally {
-    rmSync(linkedExample, { force: true });
-    rmSync(realExample, { recursive: true, force: true });
+  mkdirSync(join(examples, 'real/fixtures'), { recursive: true });
+  writeFileSync(join(examples, 'real/fixtures/ok.txt'), 'ok');
+  symlinkSync(outside, join(examples, 'linked'));
+  mkdirSync(join(examples, 'inner'));
+  symlinkSync(join(outside, 'fixtures'), join(examples, 'inner/fixtures'));
+  const env = {
+    ...process.env,
+    VITEST: 'true',
+    MG_FAKE_EXAMPLES_DIR: examples,
+  };
+  const run = (brief: string, extra: NodeJS.ProcessEnv = env) =>
+    spawnSync(process.execPath, [fakeBin, '--cwd', cwd, '--brief', brief], {
+      encoding: 'utf8',
+      env: extra,
+    });
+  const cwd = join(f.root, 'work');
+  mkdirSync(cwd);
+  expect(run('FAKE_COPY real/ok.txt ok.txt').status).toBe(0);
+  expect(readFileSync(join(cwd, 'ok.txt'), 'utf8')).toBe('ok');
+  for (const example of ['linked', 'inner']) {
+    const result = run(`FAKE_COPY ${example}/secret.txt x.txt`);
+    expect(result.status, example).toBe(2);
+    expect(JSON.parse(result.stdout).evidence[0].summary).toMatch(
+      /symlink refused/,
+    );
   }
+  expect(existsSync(join(cwd, 'x.txt'))).toBe(false);
+  // Outside vitest the override is ignored: the packaged examples are used.
+  const { VITEST: _vitest, ...plain } = env;
+  void _vitest;
+  expect(run('FAKE_COPY real/ok.txt ok2.txt', plain).status).toBe(2);
 });
 
 it('FAKE_LESSON records up to three lessons for workers and prints LESSON lines for reviewers', () => {

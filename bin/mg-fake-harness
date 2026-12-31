@@ -87,7 +87,11 @@ function safeWrite(path, content) {
   writeFileSync(target, content);
 }
 // FAKE_COPY reads <example>/<path> from examples/<example>/fixtures of this package.
-const examplesDir = fileURLToPath(new URL('../examples/', import.meta.url));
+// Tests may point it at a temporary examples root; honoured only under vitest.
+const examplesDir =
+  process.env.VITEST && process.env.MG_FAKE_EXAMPLES_DIR
+    ? process.env.MG_FAKE_EXAMPLES_DIR
+    : fileURLToPath(new URL('../examples/', import.meta.url));
 function readFixture(name) {
   const [example, ...parts] = name.split('/');
   if (
