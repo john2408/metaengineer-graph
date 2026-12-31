@@ -151,8 +151,8 @@ async function main() {
       await serveForeground(port);
       return;
     }
-    const started = !state;
-    state ??= await serveDetached(home, port);
+    let started = false;
+    if (!state) ({ state, started } = await serveDetached(home, port));
     let target: { product: string; graph: string } | undefined;
     if (action !== undefined) {
       const dir = findProduct(

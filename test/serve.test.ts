@@ -1,12 +1,19 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { execFile, spawnSync } from 'node:child_process';
+import {
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { createProduct } from '../src/core/products.js';
 import { createGraph, writeGraph } from '../src/core/graphs.js';
 import { writeJson } from '../src/core/files.js';
 import { listWork } from '../src/core/work.js';
-import { serverStatePath } from '../src/core/server.js';
+import { serverStatePath, withStartLock } from '../src/core/server.js';
 import { fakeServer, fixture } from './helpers.js';
 
 let f: ReturnType<typeof fixture>;
@@ -171,4 +178,79 @@ it('swarm start without a server says to run mg serve and queues nothing', () =>
   }
   expect(listWork(dir, 'work')).toEqual([]);
   expect(readFileSync(serverStatePath(f.home), 'utf8')).toContain('"t"');
+});
+
+const cliEnv = () => ({
+  ...process.env,
+  METAENGINEER_HOME: f.home,
+  MG_WORK: '',
+  MG_SESSION: '',
+  MG_PRODUCT: '',
+});
+it('two concurrent detached starts give one server, and the log holds no token', async () => {
+  const start = () =>
+    new Promise<{ pid: number; started: boolean; url: string }>((done, fail) =>
+      execFile(
+        process.execPath,
+        [
+          '--import',
+          'tsx',
+          resolve('src/cli/index.ts'),
+          'serve',
+          '--detach',
+          '--port',
+          '0',
+          '--json',
+        ],
+        { env: cliEnv(), timeout: 40_000 },
+        (error, stdout, stderr) =>
+          error ? fail(new Error(stderr)) : done(JSON.parse(stdout)),
+      ),
+    );
+  // An existing world-readable log is tightened to 0600.
+  mkdirSync(f.home, { recursive: true });
+  writeFileSync(join(f.home, '.server.log'), 'old\n', { mode: 0o644 });
+  const [a, b] = await Promise.all([start(), start()]);
+  started.push(a.pid, b.pid);
+  expect(a.pid).toBe(b.pid);
+  expect(a.url).toBe(b.url);
+  expect([a.started, b.started].filter(Boolean)).toHaveLength(1);
+  const log = join(f.home, '.server.log');
+  expect(statSync(log).mode & 0o777).toBe(0o600);
+  const token = new URL(a.url).searchParams.get('token')!;
+  expect(readFileSync(log, 'utf8')).toContain('run mg open');
+  expect(readFileSync(log, 'utf8')).not.toContain(token);
+  expect(existsSync(join(f.home, '.server.lock'))).toBe(false);
+}, 60_000);
+
+it('refuses a symlinked log', () => {
+  mkdirSync(f.home, { recursive: true });
+  const target = join(f.root, 'elsewhere.log');
+  writeFileSync(target, '');
+  symlinkSync(target, join(f.home, '.server.log'));
+  const result = mg(['serve', '--detach', '--port', '0']);
+  expect(result.status).toBe(1);
+  expect(readFileSync(target, 'utf8')).toBe('');
+  expect(existsSync(serverStatePath(f.home))).toBe(false);
+});
+
+it('the start lock serializes starts and recovers from a dead owner', async () => {
+  const lock = join(f.home, '.server.lock');
+  const order: string[] = [];
+  const slow = withStartLock(f.home, async () => {
+    order.push('a-in');
+    await new Promise((done) => setTimeout(done, 300));
+    order.push('a-out');
+  });
+  await new Promise((done) => setTimeout(done, 50));
+  await withStartLock(f.home, async () => {
+    order.push('b');
+  });
+  await slow;
+  expect(order).toEqual(['a-in', 'a-out', 'b']);
+  writeFileSync(lock, String(2 ** 22 + 12345));
+  expect(await withStartLock(f.home, async () => 'took over')).toBe(
+    'took over',
+  );
+  expect(existsSync(lock)).toBe(false);
 });

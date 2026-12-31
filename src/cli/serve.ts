@@ -1,8 +1,12 @@
 import { spawn } from 'node:child_process';
-import { closeSync, mkdirSync, openSync } from 'node:fs';
+import { closeSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { findServer, type ServerState } from '../core/server.js';
+import {
+  findServer,
+  openPrivateLog,
+  type ServerState,
+} from '../core/server.js';
 
 // The server entry next to this CLI: dist/server/index.js when built,
 // src/server/index.ts (through the tsx loader in execArgv) from source.
@@ -30,11 +34,12 @@ export async function serveDetached(
   home: string,
   port: number | undefined,
   timeoutMs = 20_000,
-): Promise<ServerState> {
+): Promise<{ state: ServerState; started: boolean }> {
   mkdirSync(home, { recursive: true });
   const log = join(home, '.server.log');
-  const fd = openSync(log, 'a', 0o600);
+  const fd = openPrivateLog(log);
   let exited: number | null | undefined;
+  let pid: number | undefined;
   try {
     const child = spawn(
       process.execPath,
@@ -45,10 +50,12 @@ export async function serveDetached(
         env: {
           ...process.env,
           METAENGINEER_HOME: home,
+          MG_SERVE_DETACHED: '1',
           ...(port === undefined ? {} : { PORT: String(port) }),
         },
       },
     );
+    pid = child.pid;
     child.once('exit', (code) => (exited = code));
     child.unref();
   } finally {
@@ -57,7 +64,8 @@ export async function serveDetached(
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const state = await findServer(home);
-    if (state) return state;
+    // A concurrent start may have won the start lock: then that one answers.
+    if (state) return { state, started: state.pid === pid };
     if (exited !== undefined)
       throw new Error(`the server exited (code ${exited}); see ${log}`);
     await new Promise((done) => setTimeout(done, 150));

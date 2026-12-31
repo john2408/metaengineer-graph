@@ -26,7 +26,8 @@ there is one server per storage home (`$METAENGINEER_HOME`). `mg serve` starts
 it in the foreground (Ctrl-C stops it) and prints the tokenised URL. If a
 server already runs for that home, it prints that server's URL and pid
 instead of starting a second one. `--detach` starts it in the background,
-logging to `$METAENGINEER_HOME/.server.log`. `--port` defaults to 4410; `0`
+logging to `$METAENGINEER_HOME/.server.log` (owner-only, never a symlink; the
+log shows the address but not the token, so use `mg open` or `mg serve` for the URL). `--port` defaults to 4410; `0`
 picks a free port. A port is used only when a new server starts.
 
 `mg open` starts a detached server if none runs, then opens the URL with
@@ -35,7 +36,8 @@ available, or it fails, `mg open` prints the URL. `mg open <graph>` selects that
 graph of the current product (from the working folder, `MG_PRODUCT` or
 `--product`) without changing the shared current graph.
 
-The running server records its pid, address and startup token in
+Starts take an exclusive lock (`.server.lock`, taken over when its pid is
+dead), so concurrent starts give one server. The running server records its pid, address and startup token in
 `$METAENGINEER_HOME/.server.json` (owner-only, removed on shutdown). Because
 the URL carries the token, `mg serve` and `mg open` refuse to run inside agent
 sessions (`MG_SESSION` or `MG_WORK` set). `mg swarm start` and `mg swarm redo`

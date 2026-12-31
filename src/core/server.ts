@@ -1,4 +1,15 @@
-import { readFileSync, rmSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fchmodSync,
+  fstatSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from 'node:fs';
 import { join } from 'node:path';
 import { atomicWrite, isMissing, noSymlink } from './files.js';
 
@@ -36,6 +47,93 @@ function readServerState(home: string): ServerState | undefined {
 export function clearServerState(home: string, pid = process.pid) {
   if (readServerState(home)?.pid === pid)
     rmSync(serverStatePath(home), { force: true });
+}
+/**
+ * Runs `start` holding an exclusive start lock for the home, so two
+ * concurrent starts cannot both find no server and both bind. A lock whose
+ * pid is dead is taken over; a live one is waited for.
+ */
+export async function withStartLock<T>(
+  home: string,
+  start: () => Promise<T>,
+  timeoutMs = 30_000,
+): Promise<T> {
+  mkdirSync(home, { recursive: true });
+  const path = join(home, '.server.lock');
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    let fd: number | undefined;
+    try {
+      fd = openSync(
+        path,
+        constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL,
+        0o600,
+      );
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+    }
+    if (fd !== undefined) {
+      try {
+        writeSync(fd, String(process.pid));
+      } finally {
+        closeSync(fd);
+      }
+      try {
+        return await start();
+      } finally {
+        if (lockOwner(path) === process.pid) rmSync(path, { force: true });
+      }
+    }
+    const owner = lockOwner(path);
+    // An empty lock is a start between create and write; give it time,
+    // but not forever (a crash right after create).
+    if (owner === undefined ? lockAgeMs(path) > 5000 : !alive(owner)) {
+      rmSync(path, { force: true });
+      continue;
+    }
+    if (Date.now() > deadline)
+      throw new Error(`another server start holds ${path}`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+function lockAgeMs(path: string) {
+  try {
+    return Date.now() - statSync(path).mtimeMs;
+  } catch {
+    return 0;
+  }
+}
+function lockOwner(path: string) {
+  try {
+    const pid = Number(readFileSync(path, 'utf8'));
+    return Number.isInteger(pid) && pid > 0 ? pid : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Opens (creating 0600) an owner-only append log; refuses symlinks. */
+export function openPrivateLog(path: string) {
+  const fd = openSync(
+    path,
+    constants.O_WRONLY |
+      constants.O_APPEND |
+      constants.O_CREAT |
+      constants.O_NOFOLLOW,
+    0o600,
+  );
+  try {
+    const stat = fstatSync(fd);
+    if (
+      !stat.isFile() ||
+      (process.getuid !== undefined && stat.uid !== process.getuid())
+    )
+      throw new Error(`${path} must be a regular file you own`);
+    fchmodSync(fd, 0o600);
+    return fd;
+  } catch (error) {
+    closeSync(fd);
+    throw error;
+  }
 }
 function alive(pid: number) {
   try {
