@@ -9,6 +9,7 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  unlinkSync,
 } from 'node:fs';
 import { homedir } from 'node:os';
 import {
@@ -18,6 +19,7 @@ import {
   join,
   relative,
   resolve,
+  sep,
 } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
@@ -74,9 +76,23 @@ function realish(path: string): string {
   if (existsSync(path)) return realpathSync(path);
   return parent === path ? path : join(realish(parent), basename(path));
 }
+/** Whether `child` is `parent` or inside it, compared on real paths. */
+function inside(parent: string, child: string) {
+  const rel = relative(realish(parent), realish(child));
+  return (
+    rel === '' ||
+    (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel))
+  );
+}
+/** One call may not list a repo path inside another one. */
+function checkOverlap(repos: ProductInput['repos']) {
+  for (const [i, a] of repos.entries())
+    for (const b of repos.slice(i + 1))
+      if (inside(a.path, b.path) || inside(b.path, a.path))
+        throw new Error(`Repo paths must not overlap: ${a.path}, ${b.path}`);
+}
 function checkRepo(repo: ProductInput['repos'][number], product: string) {
-  const rel = relative(realish(product), realish(repo.path));
-  if (!rel || (!rel.startsWith('..') && !isAbsolute(rel)))
+  if (inside(product, repo.path))
     throw new Error(`Repo path must be outside the product: ${repo.path}`);
   if (repo.mode === 'existing') {
     try {
@@ -96,12 +112,33 @@ function checkRepo(repo: ProductInput['repos'][number], product: string) {
       throw new Error('New repo path must be absent or empty');
   } else throw new Error('Repo mode must be existing or new');
 }
-function linkRepo(repo: ProductInput['repos'][number], link: string) {
-  if (repo.mode === 'new') {
-    mkdirSync(repo.path, { recursive: true });
-    execFileSync('git', ['init', '-q', repo.path], { stdio: 'pipe' });
+type Undo = () => void;
+/** Create (for new repos) and link one repo; returns how to undo it. */
+function linkRepo(repo: ProductInput['repos'][number], link: string): Undo[] {
+  const undo: Undo[] = [];
+  try {
+    if (repo.mode === 'new') {
+      const created = mkdirSync(repo.path, { recursive: true });
+      const git = join(repo.path, '.git');
+      undo.push(() => rmSync(created ?? git, { recursive: true, force: true }));
+      execFileSync('git', ['init', '-q', repo.path], { stdio: 'pipe' });
+    }
+    symlinkSync(realpathSync(repo.path), link, 'dir');
+    undo.push(() => unlinkSync(link));
+    return undo;
+  } catch (error) {
+    rollback(undo);
+    throw error;
   }
-  symlinkSync(realpathSync(repo.path), link, 'dir');
+}
+function rollback(undo: Undo[]) {
+  for (const step of undo.reverse()) {
+    try {
+      step();
+    } catch {
+      /* Keep undoing the other steps. */
+    }
+  }
 }
 export function createProduct(
   home: string,
@@ -132,14 +169,16 @@ export function createProduct(
     paths.add(resolve(repo.path));
     checkRepo(repo, target);
   }
+  checkOverlap(input.repos);
   mkdirSync(home, { recursive: true });
   const staging = safePath(home, `.tmp-${randomUUID()}`);
   mkdirSync(staging);
+  const undo: Undo[] = [];
   try {
     mkdirSync(join(staging, 'repos'));
     mkdirSync(join(staging, 'graphs'));
     for (const repo of input.repos)
-      linkRepo(repo, join(staging, 'repos', repo.name));
+      undo.push(...linkRepo(repo, join(staging, 'repos', repo.name)));
     const product: Product = {
       name: input.name,
       pattern: input.pattern,
@@ -162,6 +201,9 @@ export function createProduct(
     }
     renameSync(staging, target);
     return { id: input.id, ...product };
+  } catch (error) {
+    rollback(undo);
+    throw error;
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
@@ -188,17 +230,25 @@ export function addRepos(dir: string, repos: ProductInput['repos']): Product {
     if (lstatSync(safePath(dir, 'repos', repo.name), { throwIfNoEntry: false }))
       throw new Error(`repos/${repo.name} already exists`);
   }
+  checkOverlap(repos);
   mkdirSync(safePath(dir, 'repos'), { recursive: true });
-  for (const repo of repos) linkRepo(repo, safePath(dir, 'repos', repo.name));
-  const next: Product = {
-    ...product,
-    repos: [
-      ...product.repos,
-      ...repos.map((r) => ({ name: r.name, path: realpathSync(r.path) })),
-    ],
-  };
-  writeJson(safePath(dir, 'product.json'), next);
-  return next;
+  const undo: Undo[] = [];
+  try {
+    for (const repo of repos)
+      undo.push(...linkRepo(repo, safePath(dir, 'repos', repo.name)));
+    const next: Product = {
+      ...product,
+      repos: [
+        ...product.repos,
+        ...repos.map((r) => ({ name: r.name, path: realpathSync(r.path) })),
+      ],
+    };
+    writeJson(safePath(dir, 'product.json'), next);
+    return next;
+  } catch (error) {
+    rollback(undo);
+    throw error;
+  }
 }
 export function addRepo(dir: string, repo: ProductInput['repos'][number]) {
   return addRepos(dir, [repo]);

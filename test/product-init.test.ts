@@ -1,6 +1,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -11,6 +12,7 @@ import { join, resolve } from 'node:path';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import {
   addRepo,
+  addRepos,
   createProduct,
   readProduct,
   syncSkills,
@@ -376,4 +378,61 @@ it('applies repeated --add-repo all or nothing', () => {
     'api',
     'docs',
   ]);
+});
+
+it('treats <product>/..name as inside the product', () => {
+  const result = cli([
+    'product',
+    'init',
+    'shop',
+    '--pattern',
+    'monorepo',
+    '--repo',
+    `app=${join(f.home, 'shop', '..repo')}`,
+  ]);
+  expect(result.status).toBe(1);
+  expect(result.stderr).toMatch(/outside the product/);
+  expect(existsSync(join(f.home, 'shop'))).toBe(false);
+});
+
+it('refuses overlapping --add-repo paths and rolls back failed links', () => {
+  createProduct(f.home, {
+    id: 'multi',
+    name: 'Multi',
+    pattern: 'multirepo',
+    repos: [{ name: 'app', path: f.repo, mode: 'existing' }],
+    rules: '',
+  });
+  const dir = join(f.home, 'multi');
+  const before = readFileSync(join(dir, 'product.json'), 'utf8');
+  const overlap = cli([
+    'product',
+    'init',
+    'multi',
+    '--add-repo',
+    'one=new',
+    '--add-repo',
+    'two=new/.git/config',
+  ]);
+  expect(overlap.status).toBe(1);
+  expect(overlap.stderr).toMatch(/must not overlap/);
+  expect(existsSync(join(f.root, 'new'))).toBe(false);
+  // Passes validation, fails while linking: the parent is a file.
+  writeFileSync(join(f.root, 'file'), 'x');
+  mkdirSync(join(f.root, 'empty'));
+  expect(() =>
+    addRepos(dir, [
+      { name: 'one', path: join(f.root, 'fresh/one'), mode: 'new' },
+      { name: 'two', path: join(f.root, 'empty'), mode: 'new' },
+      { name: 'three', path: join(f.root, 'file/three'), mode: 'new' },
+    ]),
+  ).toThrow();
+  expect(existsSync(join(f.root, 'fresh'))).toBe(false);
+  expect(existsSync(join(f.root, 'empty'))).toBe(true);
+  expect(existsSync(join(f.root, 'empty/.git'))).toBe(false);
+  for (const name of ['one', 'two', 'three'])
+    expect(lstatSync(join(dir, 'repos', name), { throwIfNoEntry: false })).toBe(
+      undefined,
+    );
+  expect(readFileSync(join(dir, 'product.json'), 'utf8')).toBe(before);
 });
