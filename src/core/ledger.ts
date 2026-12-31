@@ -120,8 +120,8 @@ export function schemaVersion(ledger: Ledger) {
 
 // Switching the journal mode ignores busy_timeout, so two first opens can
 // collide. WAL persists in the file; retry the switch until the same deadline.
-function enableWal(db: LedgerDb) {
-  const deadline = Date.now() + BUSY_TIMEOUT_MS;
+function enableWal(db: LedgerDb, busyTimeoutMs: number) {
+  const deadline = Date.now() + busyTimeoutMs;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (;;) {
     try {
@@ -162,9 +162,12 @@ function migrate(ledger: Ledger) {
  */
 export function openLedger(
   product: string,
-  options: { readOnly?: boolean } = {},
+  options: { readOnly?: boolean; busyTimeoutMs?: number } = {},
 ): Ledger {
   const readOnly = options.readOnly === true;
+  const busyTimeoutMs = options.busyTimeoutMs ?? BUSY_TIMEOUT_MS;
+  if (!Number.isInteger(busyTimeoutMs) || busyTimeoutMs < 0)
+    throw new Error('busyTimeoutMs must be a non-negative integer');
   const path = ledgerPath(product);
   if (readOnly && !existsSync(path)) throw new Error(`No ledger at ${path}`);
   if (!readOnly) mkdirSync(safePath(product, '.mg'), { recursive: true });
@@ -181,18 +184,21 @@ export function openLedger(
       if (readOnly) throw new Error('Ledger is open read-only');
       if (writing) throw new Error('Ledger writes do not nest');
       writing = true;
-      db.exec('BEGIN IMMEDIATE');
       try {
-        const result = apply(db);
-        db.exec('COMMIT');
-        return result;
-      } catch (error) {
+        // A busy failure here leaves no transaction open, only the flag reset.
+        db.exec('BEGIN IMMEDIATE');
         try {
-          db.exec('ROLLBACK');
-        } catch {
-          // SQLite may already have rolled back (for example on SQLITE_FULL).
+          const result = apply(db);
+          db.exec('COMMIT');
+          return result;
+        } catch (error) {
+          try {
+            db.exec('ROLLBACK');
+          } catch {
+            // SQLite may already have rolled back (for example on SQLITE_FULL).
+          }
+          throw error;
         }
-        throw error;
       } finally {
         writing = false;
       }
@@ -203,7 +209,7 @@ export function openLedger(
     },
   };
   try {
-    db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
+    db.exec(`PRAGMA busy_timeout = ${busyTimeoutMs}`);
     if (readOnly) {
       const current = version(db);
       if (current !== SCHEMA_VERSION)
@@ -211,7 +217,7 @@ export function openLedger(
           `Ledger schema ${current} does not match ${SCHEMA_VERSION}; open it writable to migrate`,
         );
     } else {
-      enableWal(db);
+      enableWal(db, busyTimeoutMs);
       db.exec('PRAGMA synchronous = NORMAL');
       migrate(ledger);
     }

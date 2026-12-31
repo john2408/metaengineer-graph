@@ -202,3 +202,19 @@ it('waits behind a held write lock instead of failing', async () => {
   });
   expect(count(holder)).toBe(1);
 });
+
+it('recovers from a write that timed out behind another writer', () => {
+  const holder = track(openLedger(product));
+  const ledger = track(openLedger(product, { busyTimeoutMs: 50 }));
+  expect(ledger.db.prepare('PRAGMA busy_timeout').get()).toEqual({
+    timeout: 50,
+  });
+  holder.db.exec('BEGIN IMMEDIATE');
+  try {
+    expect(() => addRun(ledger, 'r1')).toThrow(/locked/);
+  } finally {
+    holder.db.exec('COMMIT');
+  }
+  addRun(ledger, 'r2');
+  expect(count(ledger)).toBe(1);
+});
