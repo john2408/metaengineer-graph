@@ -3,6 +3,8 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  readdirSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -13,7 +15,15 @@ import { createProduct } from '../src/core/products.js';
 import { createGraph, writeGraph } from '../src/core/graphs.js';
 import { writeJson } from '../src/core/files.js';
 import { listWork } from '../src/core/work.js';
-import { serverStatePath, withStartLock } from '../src/core/server.js';
+import {
+  observeLock,
+  serverStatePath,
+  serverStatus,
+  takeOverStaleLock,
+  withStartLock,
+  writeServerState,
+} from '../src/core/server.js';
+import { createServer } from 'node:net';
 import { fakeServer, fixture } from './helpers.js';
 
 let f: ReturnType<typeof fixture>;
@@ -254,3 +264,51 @@ it('the start lock serializes starts and recovers from a dead owner', async () =
   );
   expect(existsSync(lock)).toBe(false);
 });
+
+it('takes over a stale lock only if it is still the observed one', () => {
+  mkdirSync(f.home, { recursive: true });
+  const lock = join(f.home, '.server.lock');
+  const dead = String(2 ** 22 + 12345);
+  writeFileSync(lock, dead);
+  const stale = observeLock(lock)!;
+  // Interleaving: another process removed the stale lock and a new owner
+  // acquired it before this takeover ran.
+  rmSync(lock);
+  writeFileSync(lock, String(process.pid), { flag: 'wx' });
+  expect(takeOverStaleLock(lock, stale)).toBe(false);
+  expect(readFileSync(lock, 'utf8')).toBe(String(process.pid));
+  // Nothing left aside, and the observed stale lock itself is removed.
+  rmSync(lock);
+  writeFileSync(lock, dead);
+  expect(takeOverStaleLock(lock, observeLock(lock)!)).toBe(true);
+  expect(existsSync(lock)).toBe(false);
+  expect(takeOverStaleLock(lock, stale)).toBe(false);
+  expect(readdirSync(f.home)).toEqual([]);
+});
+
+it('a live but unresponsive server blocks a second start; a refused port does not', async () => {
+  const server = await fakeServer(f.home, { hang: true });
+  try {
+    expect((await serverStatus(f.home)).status).toBe('unresponsive');
+    const result = mg(['serve', '--detach', '--port', '0']);
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain('is not answering');
+    expect(JSON.parse(readFileSync(serverStatePath(f.home), 'utf8')).pid).toBe(
+      server.pid,
+    );
+  } finally {
+    server.stop();
+  }
+  // A live pid (pid reuse) with nothing listening on the port is absent.
+  const probe = createServer();
+  await new Promise<void>((done) => probe.listen(0, '127.0.0.1', done));
+  const { port } = probe.address() as { port: number };
+  await new Promise((done) => probe.close(done));
+  writeServerState(f.home, {
+    pid: process.pid,
+    origin: `http://127.0.0.1:${port}`,
+    token: 't',
+    startedAt: '',
+  });
+  expect((await serverStatus(f.home)).status).toBe('absent');
+}, 30_000);

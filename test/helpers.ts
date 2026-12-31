@@ -25,7 +25,7 @@ export function fixture() {
 
 // A stand-in app server in its own process (spawnSync callers block this
 // one): answers /api/info for its token and records itself like the server.
-export async function fakeServer(home: string) {
+export async function fakeServer(home: string, { hang = false } = {}) {
   const state = join(home, '.server.json');
   const child = spawn(
     process.execPath,
@@ -34,6 +34,7 @@ export async function fakeServer(home: string) {
       `const http = require('node:http'), fs = require('node:fs');
 const token = 'fake-token';
 const server = http.createServer((req, res) => {
+  if (${hang}) return;
   res.writeHead(req.url === '/api/info' && req.headers.authorization === 'Bearer ' + token ? 200 : 401);
   res.end('{}');
 });

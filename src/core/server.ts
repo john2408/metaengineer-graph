@@ -6,10 +6,13 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  linkSync,
+  renameSync,
   rmSync,
   statSync,
   writeSync,
 } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { atomicWrite, isMissing, noSymlink } from './files.js';
 
@@ -84,11 +87,16 @@ export async function withStartLock<T>(
         if (lockOwner(path) === process.pid) rmSync(path, { force: true });
       }
     }
-    const owner = lockOwner(path);
+    const seen = observeLock(path);
     // An empty lock is a start between create and write; give it time,
     // but not forever (a crash right after create).
-    if (owner === undefined ? lockAgeMs(path) > 5000 : !alive(owner)) {
-      rmSync(path, { force: true });
+    if (
+      seen &&
+      (seen.pid === undefined
+        ? Date.now() - seen.mtimeMs > 5000
+        : !alive(seen.pid))
+    ) {
+      takeOverStaleLock(path, seen);
       continue;
     }
     if (Date.now() > deadline)
@@ -96,12 +104,59 @@ export async function withStartLock<T>(
     await new Promise((done) => setTimeout(done, 100));
   }
 }
-function lockAgeMs(path: string) {
+export interface LockObservation {
+  ino: number;
+  mtimeMs: number;
+  content: string;
+  pid?: number;
+}
+export function observeLock(path: string): LockObservation | undefined {
   try {
-    return Date.now() - statSync(path).mtimeMs;
-  } catch {
-    return 0;
+    const { ino, mtimeMs } = statSync(path);
+    const content = readFileSync(path, 'utf8');
+    const pid = Number(content);
+    return {
+      ino,
+      mtimeMs,
+      content,
+      ...(Number.isInteger(pid) && pid > 0 ? { pid } : {}),
+    };
+  } catch (error) {
+    if (isMissing(error)) return undefined;
+    throw error;
   }
+}
+/**
+ * Removes a stale lock only if it is still the one observed. The rename is
+ * atomic, so a concurrent remover cannot delete a newer owner's lock: if
+ * the renamed file is not the observed one, it is linked back (never over
+ * an existing lock) and the caller retries with O_EXCL.
+ */
+export function takeOverStaleLock(path: string, seen: LockObservation) {
+  const aside = `${path}.stale-${randomUUID()}`;
+  try {
+    renameSync(path, aside);
+  } catch (error) {
+    if (isMissing(error)) return false;
+    throw error;
+  }
+  const moved = observeLock(aside);
+  if (
+    moved &&
+    moved.ino === seen.ino &&
+    moved.mtimeMs === seen.mtimeMs &&
+    moved.content === seen.content
+  ) {
+    rmSync(aside, { force: true });
+    return true;
+  }
+  try {
+    linkSync(aside, path);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+  }
+  rmSync(aside, { force: true });
+  return false;
 }
 function lockOwner(path: string) {
   try {
@@ -143,12 +198,18 @@ function alive(pid: number) {
     return (error as NodeJS.ErrnoException).code === 'EPERM';
   }
 }
-/** The recorded server, if its process lives and it accepts its token. */
-export async function findServer(
-  home: string,
-): Promise<ServerState | undefined> {
+export type ServerStatus =
+  | { status: 'absent' }
+  | { status: 'running' | 'unresponsive'; state: ServerState };
+/**
+ * The recorded server's status. A dead pid, a refused connection or another
+ * token on the port (pid or port reused) mean absent. A live pid that does
+ * not answer in time is unresponsive, never absent: a second server for the
+ * same home would run a second launcher.
+ */
+export async function serverStatus(home: string): Promise<ServerStatus> {
   const state = readServerState(home);
-  if (!state || !alive(state.pid)) return undefined;
+  if (!state || !alive(state.pid)) return { status: 'absent' };
   try {
     const response = await fetch(`${state.origin}/api/info`, {
       headers: {
@@ -158,10 +219,26 @@ export async function findServer(
       signal: AbortSignal.timeout(2000),
     });
     await response.body?.cancel();
-    return response.ok ? state : undefined;
-  } catch {
-    return undefined;
+    if (response.ok) return { status: 'running', state };
+    if (response.status === 401) return { status: 'absent' };
+  } catch (error) {
+    const code = ((error as Error).cause as NodeJS.ErrnoException | undefined)
+      ?.code;
+    if (code === 'ECONNREFUSED') return { status: 'absent' };
   }
+  return { status: 'unresponsive', state };
+}
+export function unresponsiveMessage(home: string, state: ServerState) {
+  return `the MetaEngineer Graph server for ${home} (pid ${state.pid}, ${state.origin}) is not answering; wait, or stop that process, then retry`;
+}
+/** The running server; throws if one is recorded but not answering. */
+export async function findServer(
+  home: string,
+): Promise<ServerState | undefined> {
+  const found = await serverStatus(home);
+  if (found.status === 'unresponsive')
+    throw new Error(unresponsiveMessage(home, found.state));
+  return found.status === 'running' ? found.state : undefined;
 }
 export function serverUrl(
   state: ServerState,

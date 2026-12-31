@@ -41,7 +41,12 @@ import {
   formatSwarm,
 } from '../core/swarm.js';
 import { listWork, requestStop, stopAll } from '../core/work.js';
-import { findServer, noServerMessage, serverUrl } from '../core/server.js';
+import {
+  findServer,
+  noServerMessage,
+  serverStatus,
+  serverUrl,
+} from '../core/server.js';
 import {
   openBrowser,
   parsePort,
@@ -445,8 +450,9 @@ async function main() {
     if (action === 'start' || action === 'redo') {
       if (action === 'redo' && !args.has('items'))
         throw new Error('--items is required');
-      // Only the server's launcher starts queued work; refuse to queue without it.
-      if (!(await findServer(dirname(dir))))
+      // Only the server's launcher starts queued work; refuse to queue without
+      // it. A busy (unresponsive) server still runs its launcher.
+      if ((await serverStatus(dirname(dir))).status === 'absent')
         throw new Error(noServerMessage(dirname(dir)));
       const result =
         action === 'start'

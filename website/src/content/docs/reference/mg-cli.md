@@ -37,7 +37,9 @@ graph of the current product (from the working folder, `MG_PRODUCT` or
 `--product`) without changing the shared current graph.
 
 Starts take an exclusive lock (`.server.lock`, taken over when its pid is
-dead), so concurrent starts give one server. The running server records its pid, address and startup token in
+dead), so concurrent starts give one server. A recorded server whose process
+lives but does not answer within 2 s blocks a new start with a "not answering"
+error; a dead pid or a refused port counts as no server. The running server records its pid, address and startup token in
 `$METAENGINEER_HOME/.server.json` (owner-only, removed on shutdown). Because
 the URL carries the token, `mg serve` and `mg open` refuse to run inside agent
 sessions (`MG_SESSION` or `MG_WORK` set). `mg swarm start` and `mg swarm redo`
