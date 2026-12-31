@@ -5,7 +5,7 @@ description: Build MetaEngineer Graph locally and create your first product.
 
 ## Requirements
 
-- **Node 20.19+ (20.x)**, npm and git.
+- **Node 22.13+ (22.x)**, npm and git.
 - At least one of `claude`, `codex` or `opencode`, installed and logged in
   separately. The demo uses both Claude and Codex.
 - On Linux, Python 3, make and a C++ compiler for node-pty’s source build.

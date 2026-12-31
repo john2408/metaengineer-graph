@@ -48,7 +48,7 @@ The [full walkthrough](https://john2408.github.io/metaengineer-graph/guides/bike
 
 ## Quick start
 
-Requires **Node 20.19+ (20.x)**, npm, git, and at least one of `claude`, `codex` or `opencode` installed and logged in. To reproduce the demo’s assignments, install both Claude and Codex. The app’s quick buttons type CLI commands into a shell; install and authenticate those CLIs separately.
+Requires **Node 22.13+ (22.x)**, npm, git, and at least one of `claude`, `codex` or `opencode` installed and logged in. To reproduce the demo’s assignments, install both Claude and Codex. The app’s quick buttons type CLI commands into a shell; install and authenticate those CLIs separately.
 
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git
