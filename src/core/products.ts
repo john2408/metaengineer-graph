@@ -51,6 +51,39 @@ export function listProducts(home: string): ProductSummary[] {
     throw error;
   }
 }
+export const productSkills = [
+  'graph-create',
+  'graph-run',
+  'graph-architecture',
+] as const;
+function skillSource(name: string) {
+  const root = fileURLToPath(new URL('../../skills/', import.meta.url));
+  return readFileSync(join(root, name, 'SKILL.md'), 'utf8');
+}
+function checkRepo(repo: ProductInput['repos'][number]) {
+  if (repo.mode === 'existing') {
+    try {
+      const top = execFileSync(
+        'git',
+        ['-C', repo.path, 'rev-parse', '--show-toplevel'],
+        { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+      ).trim();
+      if (realpathSync(top) !== realpathSync(repo.path)) throw new Error();
+    } catch {
+      throw new Error(`Not a git repo root: ${repo.path}`);
+    }
+  } else if (repo.mode === 'new') {
+    if (existsSync(repo.path) && readdirSync(repo.path).length)
+      throw new Error('New repo path must be absent or empty');
+  } else throw new Error('Repo mode must be existing or new');
+}
+function linkRepo(repo: ProductInput['repos'][number], link: string) {
+  if (repo.mode === 'new') {
+    mkdirSync(repo.path, { recursive: true });
+    execFileSync('git', ['init', '-q', repo.path], { stdio: 'pipe' });
+  }
+  symlinkSync(realpathSync(repo.path), link, 'dir');
+}
 export function createProduct(
   home: string,
   input: ProductInput,
@@ -78,21 +111,7 @@ export function createProduct(
     if (paths.has(resolve(repo.path)))
       throw new Error('Repo paths must be unique');
     paths.add(resolve(repo.path));
-    if (repo.mode === 'existing') {
-      try {
-        const top = execFileSync(
-          'git',
-          ['-C', repo.path, 'rev-parse', '--show-toplevel'],
-          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-        ).trim();
-        if (realpathSync(top) !== realpathSync(repo.path)) throw new Error();
-      } catch {
-        throw new Error(`Not a git repo root: ${repo.path}`);
-      }
-    } else if (repo.mode === 'new') {
-      if (existsSync(repo.path) && readdirSync(repo.path).length)
-        throw new Error('New repo path must be absent or empty');
-    } else throw new Error('Repo mode must be existing or new');
+    checkRepo(repo);
   }
   mkdirSync(home, { recursive: true });
   const staging = safePath(home, `.tmp-${randomUUID()}`);
@@ -100,17 +119,8 @@ export function createProduct(
   try {
     mkdirSync(join(staging, 'repos'));
     mkdirSync(join(staging, 'graphs'));
-    for (const repo of input.repos) {
-      if (repo.mode === 'new') {
-        mkdirSync(repo.path, { recursive: true });
-        execFileSync('git', ['init', '-q', repo.path], { stdio: 'pipe' });
-      }
-      symlinkSync(
-        realpathSync(repo.path),
-        join(staging, 'repos', repo.name),
-        'dir',
-      );
-    }
+    for (const repo of input.repos)
+      linkRepo(repo, join(staging, 'repos', repo.name));
     const product: Product = {
       name: input.name,
       pattern: input.pattern,
@@ -126,9 +136,8 @@ export function createProduct(
       `${input.rules.trim()}\n\n## MetaEngineer Graph\n\nUse mg from this folder (or --product <dir>). Run mg --help for commands.\nRepos are linked under repos/. Files in graphs/ are the source of truth.\n\nRead skills/graph-create/SKILL.md to plan work; skills/graph-run/SKILL.md\nto execute; skills/graph-architecture/SKILL.md to connect existing graphs.\nMark progress with one-line notes. Attach results using mg evidence <node> "Summary"\nwith --ok or --fail and optional --link <url-or-path>, before marking reviews done\nand before opening any gate. Failed checks use --fail.\nOnly the human decides gates in the UI.\nNever bypass a human gate or decide one through files or the API.\n`,
     );
     atomicWrite(join(staging, 'CLAUDE.md'), '@AGENTS.md\n');
-    const skillRoot = fileURLToPath(new URL('../../skills/', import.meta.url));
-    for (const name of ['graph-create', 'graph-run', 'graph-architecture']) {
-      const source = readFileSync(join(skillRoot, name, 'SKILL.md'), 'utf8');
+    for (const name of productSkills) {
+      const source = skillSource(name);
       for (const folder of ['skills', '.claude/skills'])
         atomicWrite(join(staging, folder, name, 'SKILL.md'), source);
     }
@@ -137,6 +146,49 @@ export function createProduct(
   } finally {
     rmSync(staging, { recursive: true, force: true });
   }
+}
+/** Link one more repo into an existing multirepo product. */
+export function addRepo(
+  dir: string,
+  repo: ProductInput['repos'][number],
+): Product {
+  const product = readProduct(dir);
+  if (product.pattern === 'monorepo')
+    throw new Error('Monorepo products have exactly one repo');
+  validateId(repo.name);
+  if (typeof repo.path !== 'string' || !isAbsolute(repo.path))
+    throw new Error('Repo path must be absolute');
+  if (product.repos.some((r) => r.name === repo.name))
+    throw new Error(`Repo ${repo.name} already exists`);
+  const path = existsSync(repo.path)
+    ? realpathSync(repo.path)
+    : resolve(repo.path);
+  if (product.repos.some((r) => r.path === path))
+    throw new Error('Repo paths must be unique');
+  checkRepo(repo);
+  const link = safePath(dir, 'repos', repo.name);
+  if (existsSync(link)) throw new Error(`repos/${repo.name} already exists`);
+  mkdirSync(safePath(dir, 'repos'), { recursive: true });
+  linkRepo(repo, link);
+  const next: Product = {
+    ...product,
+    repos: [
+      ...product.repos,
+      { name: repo.name, path: realpathSync(repo.path) },
+    ],
+  };
+  writeJson(safePath(dir, 'product.json'), next);
+  return next;
+}
+/** Overwrite a product's copied skills with the tool's current ones. */
+export function syncSkills(dir: string): string[] {
+  readProduct(dir);
+  for (const name of productSkills) {
+    const source = skillSource(name);
+    for (const folder of ['skills', '.claude/skills'])
+      atomicWrite(safePath(dir, folder, name, 'SKILL.md'), source);
+  }
+  return [...productSkills];
 }
 export function findProduct(start: string, fallback?: string): string {
   let path = resolve(start);

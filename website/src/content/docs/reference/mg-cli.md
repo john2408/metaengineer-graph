@@ -38,6 +38,27 @@ otherwise it prints the stored state. There is no `mg autonomy on`: only the
 UI API enables it. While autonomy is on, `mg graph write` and owner changes
 with `mg node set` are refused.
 
+## Products
+
+```sh
+mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
+mg product init <id> --add-repo <name>=<path> [--add-repo …]
+mg product sync-skills
+```
+
+`mg product init` creates a product under `METAENGINEER_HOME` (default
+`~/metaengineer`), as the app's product wizard does. `--repo` is repeatable;
+a monorepo takes exactly one, a multirepo at least one. Relative paths resolve
+from the current folder. An existing path must be a git repository root; an
+absent or empty path gets a new repository via `git init`. `--rules` reads the
+product rules for `AGENTS.md` from a file. On an existing product the command
+refuses unless it is given only `--add-repo`, which links more repositories into
+a multirepo product.
+
+Products keep their own copies of the skills in `skills/` and `.claude/skills/`.
+`mg product sync-skills` overwrites those copies with the skills of the installed
+MetaEngineer Graph; run it inside the product or with `--product <dir>`.
+
 ## Work registry
 
 ```sh
@@ -69,7 +90,8 @@ See [Connect your harnesses](../../guides/connect-harnesses/) and
 
 Workers receive `MG_WORK`, without the product/session variables or app token.
 When `MG_WORK` is set, `mark`, `evidence`, `gate open|wait`, `graph new|write`,
-`node set`, `template save`, `example`, `work stop`, `work check` and `autonomy off` refuse:
+`node set`, `template save`, `example`, `work stop`, `work check`, `autonomy off`
+and `product init|sync-skills` refuse:
 the launcher records worker results. Reading status, graphs and work, and
 `autonomy show`, remain available. The lead agent, without `MG_WORK`, can still
 turn autonomy off.
