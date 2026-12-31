@@ -5,8 +5,15 @@ description: Set up a MetaEngineer Graph product for new or existing repositorie
 
 # Set up a product
 
-1. Check that the CLI works: `mg --help`. If `mg` is missing, ask the user
-   how they installed MetaEngineer Graph; do not install anything unasked.
+1. Check that the CLI works: `mg --help`. If `mg` is missing, tell the user
+   that these skills need it and ask before installing anything. Until a
+   release package exists, it comes from a checkout (Node 22.13+):
+
+```sh
+git clone https://github.com/john2408/metaengineer-graph.git
+cd metaengineer-graph && npm ci && npm run build && npm link
+```
+
 2. Ask: **a new product or existing code?** Agree on a product id in
    lowercase kebab-case, for example `bike-shop`.
 3. **Existing code.** Ask which repositories to focus on and their paths.
@@ -31,8 +38,8 @@ mg product init bike-shop --pattern monorepo --repo app="$HOME/code/bike-shop"
    exists, `mg product init` refuses; add a repository to a multirepo
    product with `mg product init bike-shop --add-repo docs=/path/to/docs`.
 6. Report the product folder that `mg product init` printed. Next, the user
-   opens the app (`npm start` today; `mg serve` / `mg open` once available)
-   and selects the product.
+   runs `mg open` in their own shell and selects the product. Do not run
+   `mg serve` or `mg open` yourself: they print the private startup token.
 7. Write a first graph with the user: work from the product folder and
    follow `skills/graph-create/SKILL.md`. Creating a product does not
    authorise running any work.

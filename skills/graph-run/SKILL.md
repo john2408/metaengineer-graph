@@ -5,6 +5,11 @@ description: Execute a MetaEngineer Graph work graph from an agent terminal.
 
 # Run a graph
 
+These steps need the `mg` CLI. If `command -v mg` finds nothing, tell the
+user and ask before installing it. Until a release package exists, it comes
+from a checkout: `git clone https://github.com/john2408/metaengineer-graph.git`,
+then `npm ci && npm run build && npm link` in that folder (Node 22.13+).
+
 Read AGENTS.md, `mg graph show <id>` and `mg status --json` first.
 Node commands default to the terminal’s `MG_GRAPH`, before `.current-graph`.
 Use `--graph <id>` to override it; `mg graph use` only changes the fallback.

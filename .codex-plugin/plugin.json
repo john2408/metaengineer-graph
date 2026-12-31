@@ -1,0 +1,28 @@
+{
+  "name": "metaengineer-graph",
+  "version": "1.2.0",
+  "description": "Skills that teach your agent to set up a product, plan work as a graph, run it with independent reviews and stop at human gates.",
+  "author": {
+    "name": "John Torres",
+    "url": "https://github.com/john2408"
+  },
+  "homepage": "https://john2408.github.io/metaengineer-graph/",
+  "repository": "https://github.com/john2408/metaengineer-graph",
+  "license": "Apache-2.0",
+  "keywords": ["agents", "graph", "human-in-the-loop", "code-review", "skills"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "MetaEngineer Graph",
+    "shortDescription": "Skills that teach your agent to set up a product, plan work as a graph, run it with independent reviews and stop at human gates.",
+    "longDescription": "MetaEngineer Graph keeps product work in plain-file graphs: agents implement and review each step, humans approve at gates on evidence. The skills drive the mg CLI, which you install separately.",
+    "developerName": "John Torres",
+    "category": "Productivity",
+    "capabilities": ["Interactive", "Write"],
+    "websiteURL": "https://john2408.github.io/metaengineer-graph/",
+    "defaultPrompt": [
+      "Use $product-init to set up a MetaEngineer Graph product.",
+      "Use $graph-create to plan this work as a graph with human gates.",
+      "Use $graph-run to execute the current graph."
+    ]
+  }
+}

@@ -63,6 +63,18 @@ Try the demo: `mg example` (or `bin/mg example` from this checkout), then select
 
 Choose **New product**, connect its repositories and write the product rules. Open **New session**, enter a title, choose a template (or blank / existing graph), and start a shell or agent. **Create worktree** gives the session its own branch and working directory. Agents follow and evolve the graph with `mg`; at gates, inspect evidence and use **Approve** or **Reject**.
 
+## Agent plugins
+
+Install the skills as a plugin in Claude Code, Codex or OpenCode. The skills need the `mg` CLI; until a release package exists, install it from a checkout with `npm ci && npm run build && npm link` (Node 22.13+, see [Quick start](#quick-start)). OpenCode needs 1.18.29+ or 2.x.
+
+| Client      | Install                                                                                                                                |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Claude Code | `/plugin marketplace add john2408/metaengineer-graph`, then `/plugin install metaengineer-graph@metaengineer-graph`                    |
+| Codex       | `codex plugin marketplace add john2408/metaengineer-graph`, then `codex plugin add metaengineer-graph@metaengineer-graph`              |
+| OpenCode    | `ln -s "$PWD/.opencode/plugins/metaengineer-graph.js" ~/.config/opencode/plugins/` from the checkout ([details](.opencode/INSTALL.md)) |
+
+`plugin.source.json` and the `package.json` version generate every manifest: run `node scripts/sync-plugins.mjs` after changing either; CI fails on drift. See the [plugin guide](https://john2408.github.io/metaengineer-graph/getting-started/plugins/).
+
 ## Concepts
 
 | Concept                            | Meaning                                                                                                                                                                                                                  |

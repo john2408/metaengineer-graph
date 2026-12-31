@@ -1,0 +1,20 @@
+{
+  "name": "metaengineer-graph",
+  "interface": {
+    "displayName": "MetaEngineer Graph"
+  },
+  "plugins": [
+    {
+      "name": "metaengineer-graph",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
