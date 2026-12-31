@@ -10,6 +10,19 @@ export const codex: HarnessAdapter = {
     testedOn: '2026-12-16',
     note: 'OS sandbox: workspace-write without temp dirs; read-only for review',
   },
+  orchestration: {
+    // No command-line option verified that removes spawn_agent.
+    canOrchestrate: false,
+    localhost: true,
+    // workspace-write already reaches 127.0.0.1 while DNS for other hosts
+    // fails; network_access=true would open every host, so it is not used.
+    localhostArgs: [],
+    disallowedToolsArgs: null,
+    secretsReadable: true,
+    testedVersion: 'codex-cli 0.163.0',
+    testedOn: '2026-12-31',
+    note: 'localhost reached in workspace-write without network_access; spawn_agent still ran with --disable multi_agent, multi_agent_v2 (and code_mode_host, which also disabled the shell); exec loads user MCP servers from ~/.codex/config.toml; secrets dir readable (slice 9b)',
+  },
   versionCommand: ['codex', '--version'],
   // Caller must spawn with stdin ignored: exec appends piped stdin to the prompt.
   command: ({ brief, cwd, readOnly, model, lastMessageFile }) => [

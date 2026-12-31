@@ -32,9 +32,34 @@ export interface SandboxRecord {
   testedOn: string | null;
   note: string;
 }
+/**
+ * Slice 8 spike result: can this harness run as a sandboxed orchestrator or
+ * child? It must reach the server on 127.0.0.1 from its sandbox and have its
+ * native subagent tools removed on the command line (plan §2).
+ */
+export interface OrchestrationRecord {
+  /** Both checks passed: localhost reached and subagent tools removed. */
+  canOrchestrate: boolean;
+  /** A sandboxed implement run reached 127.0.0.1; null means not verified. */
+  localhost: boolean | null;
+  /** Extra argv that lets the sandbox reach 127.0.0.1; null means none verified. */
+  localhostArgs: readonly string[] | null;
+  /** Extra argv that removes the native subagent tools; null means none verified. */
+  disallowedToolsArgs: readonly string[] | null;
+  /**
+   * A sandboxed run could read a file under $METAENGINEER_HOME/.secrets/.
+   * Finding only: the read-deny rule and its escape test are slice 9b.
+   */
+  secretsReadable: boolean | null;
+  testedVersion: string | null;
+  testedOn: string | null;
+  note: string;
+}
 export interface HarnessAdapter {
   id: string;
   sandbox: SandboxRecord;
+  /** Absent means not verified: the harness cannot orchestrate. */
+  orchestration?: OrchestrationRecord;
   versionCommand?: string[];
   command(input: HarnessRunInput): string[];
   parse(log: string): HarnessParseResult;
@@ -101,4 +126,18 @@ export function untestedSandbox(
     testedOn: null,
     note,
   };
+}
+export function orchestrationOf(adapter: HarnessAdapter): OrchestrationRecord {
+  return (
+    adapter.orchestration ?? {
+      canOrchestrate: false,
+      localhost: null,
+      localhostArgs: null,
+      disallowedToolsArgs: null,
+      secretsReadable: null,
+      testedVersion: null,
+      testedOn: null,
+      note: 'not verified',
+    }
+  );
 }
