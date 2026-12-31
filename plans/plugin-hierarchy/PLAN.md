@@ -97,7 +97,8 @@ agent can unset. The new rule:
   (`$METAENGINEER_HOME/.secrets/master-<run>.token`, mode 600) and which expires with the run.
   Every launch class gets a read-deny rule for `$METAENGINEER_HOME/.secrets/`, and an escape
   test per adapter proves a sandboxed agent cannot read it (`canProtectSecrets`); chat approval
-  (D2) is available only in runs whose agents all pass it. There is one active master per run:
+  (D2) is available only in runs whose agents all pass it (read-only-enforced reviewers such as
+  Antigravity included: they must pass the read test too). There is one active master per run:
   `mg` resolves the token from the product's active run, so it works in a plugin shell where
   the environment does not persist; `attach` on a run that already has a master is refused
   unless the human confirms a replacement in the UI. Any unsandboxed process running as the
@@ -319,7 +320,8 @@ first commit; the swarm turns it into a live shop. All data is fake.
   way round) → `join` → `verify` (integration test against the database) → `approve-merge`
   (UI gate at the exact SHA) → `merge` → `promote-lesson` (UI-only).
 - **Database (D10):** PGlite (Postgres in WASM, in-process) by default: no Docker in CI or on
-  workshop laptops; a real Postgres through `DATABASE_URL` as an option. The dependency lives in
+  workshop laptops; a real **local** Postgres through `DATABASE_URL` as an option (a development database on
+  the user's machine; never a shared or production database). The dependency lives in
   the example's own `package.json` and as a devDependency of the tool for the acceptance test;
   the tool gains no runtime dependency. Supabase-like parts: migrations + seed layout and one
   row-level-security policy if PGlite supports it (spike). Out: auth, PostgREST, storage,
@@ -467,7 +469,8 @@ Parallel lanes: {1→2→3}, {4}, {4b}, {5→6→7}, {8→9→9b, 10→11→12, 
   `ledger.ts`, tests on 22 and 24.
 - A harness sandbox may not reach `127.0.0.1`: that harness cannot orchestrate (spike in 8).
 - Chat approval weakens "only a human in the UI decides". Mitigation: nonce, opt-in, audit
-  note, overrule, irreversible excluded, sandboxed-only runs.
+  note, overrule, irreversible excluded, only runs whose agents are sandboxed or read-only-
+  enforced reviewers and pass `canProtectSecrets`.
 - Native subagents bypass the ledger on harnesses without a blocking hook: documented limit.
 - Plugin formats of Codex and OpenCode change fast: generated from one source, drift check.
 
