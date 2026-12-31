@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import {
   createGraph,
@@ -14,9 +14,22 @@ import {
   waitGate,
   writeGraph,
 } from '../core/graphs.js';
-import { findProduct, homeDir, productDir } from '../core/products.js';
+import {
+  addRepos,
+  createProduct,
+  findProduct,
+  homeDir,
+  productDir,
+  syncSkills,
+} from '../core/products.js';
 import { exampleNames, installExample } from '../core/examples.js';
-import type { GraphKind, MarkStatus, Owner } from '../core/types.js';
+import type {
+  GraphKind,
+  MarkStatus,
+  Owner,
+  Product,
+  ProductInput,
+} from '../core/types.js';
 import { checkAutonomy, readAutonomy, turnOff } from '../core/autonomy.js';
 import { parseArgs } from './args.js';
 import { checkWork } from '../core/supervise.js';
@@ -63,6 +76,9 @@ mg work check [--graph <id>] [--json]
 mg work stop <work-id> [--graph <id>]
 mg work stop --all [--graph <id>]
 mg status [--graph <id>]
+mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
+mg product init <id> --add-repo <name>=<path> [--add-repo …]
+mg product sync-skills
 mg example [name] [--id <id>] [--repo <dir>]
 mg example --list
 
@@ -101,6 +117,8 @@ async function main() {
       'work stop',
       'work check',
       'autonomy off',
+      'product init',
+      'product sync-skills',
     ].includes(workerCommand)
   )
     throw new Error(
@@ -126,6 +144,64 @@ async function main() {
     }
     return;
   }
+  if (command === 'product' && action === 'init') {
+    args.check(3, ['pattern', 'repo', 'add-repo', 'rules']);
+    const home = homeDir();
+    const target = productDir(home, id);
+    const repos = (option: string) =>
+      args.values(option).map((spec): ProductInput['repos'][number] => {
+        const at = spec.indexOf('=');
+        if (at < 1 || at === spec.length - 1)
+          throw new Error(`--${option} must be <name>=<path>`);
+        const path = resolve(spec.slice(at + 1));
+        // A symlink is never "new": git init would write through it.
+        const entry = lstatSync(path, { throwIfNoEntry: false });
+        const empty =
+          !entry || (entry.isDirectory() && !readdirSync(path).length);
+        return {
+          name: spec.slice(0, at),
+          path,
+          mode: empty ? 'new' : 'existing',
+        };
+      });
+    const exists = existsSync(resolve(target, 'product.json'));
+    if (args.has('add-repo')) {
+      if (['repo', 'pattern', 'rules'].some((o) => args.has(o)))
+        throw new Error(
+          '--add-repo cannot be combined with --repo, --pattern or --rules',
+        );
+      if (!exists)
+        throw new Error(
+          `Product ${id} does not exist; create it with --pattern and --repo`,
+        );
+      const product = addRepos(target, repos('add-repo'));
+      emit(
+        { id, ...product },
+        `Added ${args.values('add-repo').length} repo(s) to ${id}: ${target}`,
+      );
+      return;
+    }
+    if (exists)
+      throw new Error(
+        `Product ${id} already exists; use --add-repo <name>=<path> to add a repo`,
+      );
+    if (!args.has('pattern')) throw new Error('--pattern is required');
+    if (!args.has('repo')) throw new Error('--repo is required');
+    const product = createProduct(home, {
+      id,
+      name: id,
+      pattern: args.value('pattern') as Product['pattern'],
+      repos: repos('repo'),
+      rules: args.has('rules')
+        ? readFileSync(resolve(args.value('rules')!), 'utf8')
+        : `# ${id}\n`,
+    });
+    emit(
+      product,
+      `Created ${id}: ${target}\nNext: start the app and write a first graph (skill graph-create).`,
+    );
+    return;
+  }
   // Validate the command before looking up the product, for useful help/errors.
   const key =
     command === 'graph' ||
@@ -134,7 +210,8 @@ async function main() {
     command === 'template' ||
     command === 'autonomy' ||
     command === 'work' ||
-    command === 'swarm'
+    command === 'swarm' ||
+    command === 'product'
       ? `${command} ${action}`
       : command;
   const specs: Record<string, [number, string[]]> = {
@@ -178,6 +255,7 @@ async function main() {
     'autonomy show': [2, ['graph']],
     'autonomy off': [2, ['graph', 'reason']],
     status: [1, ['graph']],
+    'product sync-skills': [2, []],
   };
   if (!Object.hasOwn(specs, key))
     throw new Error(`Unknown command: ${key}; run mg --help`);
@@ -188,6 +266,14 @@ async function main() {
     resolve(args.value('product') ?? process.cwd()),
     args.has('product') ? undefined : process.env.MG_PRODUCT,
   );
+  if (command === 'product') {
+    const names = syncSkills(dir);
+    emit(
+      { product: dir, skills: names },
+      `Refreshed ${names.length} skills in ${dir}: ${names.join(', ')}`,
+    );
+    return;
+  }
   if (command === 'template') {
     if (action === 'list') {
       await refreshTemplates(dir, 0);
