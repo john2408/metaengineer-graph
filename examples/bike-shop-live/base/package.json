@@ -7,7 +7,7 @@
   "scripts": {
     "migrate": "node scripts/migrate.mjs",
     "start": "node api/server.mjs",
-    "test": "node --test test/"
+    "test": "node --test"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4"

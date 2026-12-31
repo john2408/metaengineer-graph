@@ -1,6 +1,14 @@
 #!/usr/bin/env node
 // node:http server: JSON API under /api, the static site for everything else.
-import { createReadStream, realpathSync, statSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  createReadStream,
+  fstatSync,
+  openSync,
+  realpathSync,
+  statSync,
+} from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,16 +58,24 @@ function serveStatic(root, path, res) {
     return res.writeHead(404).end();
   // Symlinks may point anywhere: root is a realpath, so a file reached
   // without any symlink has the same realpath. Serve only those.
-  let real;
+  // Then open without following a final symlink and check the open file is
+  // the one just checked, so a swap between check and open is refused.
+  let fd;
   try {
-    real = realpathSync(file);
-    if (real !== file || !statSync(real).isFile())
+    const real = realpathSync(file);
+    const checked = statSync(real);
+    if (real !== file || !checked.isFile())
       throw new Error('symlink or not a file');
+    fd = openSync(real, constants.O_RDONLY | constants.O_NOFOLLOW);
+    const opened = fstatSync(fd);
+    if (opened.dev !== checked.dev || opened.ino !== checked.ino)
+      throw new Error('file changed while opening');
   } catch {
+    if (fd !== undefined) closeSync(fd);
     return res.writeHead(404).end();
   }
   res.writeHead(200, { 'content-type': type });
-  createReadStream(real).pipe(res);
+  createReadStream(null, { fd }).pipe(res);
 }
 
 export function createApp(db, root = process.cwd()) {

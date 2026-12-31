@@ -401,6 +401,11 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
     /permission denied/,
   );
   await db.exec('reset role');
+  // The seed is relative to today: every slot is upcoming. Add one past slot.
+  expect(await count('service_slots where starts_at > now()')).toBe(6);
+  await db.query(
+    "insert into service_slots (id, starts_at) values (99, now() - interval '1 day')",
+  );
 
   const { createApp } = await import(url('api/server.mjs'));
   const server: Server = createApp(db, shop);
@@ -415,13 +420,14 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
     expect((await fetch(`${origin}/api/bikes/nope`)).status).toBe(404);
     const slots = await (await fetch(`${origin}/api/slots`)).json();
     expect(slots).toHaveLength(6);
+    expect(slots.map((s: { id: number }) => s.id)).not.toContain(99);
     expect(slots.filter((s: { taken: boolean }) => s.taken)).toHaveLength(1);
-    const book = () =>
+    const book = (slotId = 1) =>
       fetch(`${origin}/api/bookings`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
-          slotId: 1,
+          slotId,
           bikeId: 'allez-classic',
           name: 'Ada Example',
           email: 'ada@example.test',
@@ -429,6 +435,10 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
       });
     expect((await book()).status).toBe(201);
     expect((await book()).status).toBe(409);
+    expect((await book(99)).status).toBe(422);
+    expect(await count('bookings where slot_id = 99')).toBe(0);
+    const home = await (await fetch(`${origin}/`)).text();
+    expect(home).toContain('href="book.html">Book a service');
     expect((await fetch(`${origin}/catalog.html`)).status).toBe(200);
     for (const path of ['/.gitignore', '/package.json', '/db/seed.sql'])
       expect((await fetch(`${origin}${path}`)).status, path).toBe(404);
@@ -439,7 +449,7 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
 
   // The fixture tests pass with the round-2 handler; round 1 misses the taken slot.
   const nodeTest = () =>
-    spawnSync(process.execPath, ['--test', 'test/'], {
+    spawnSync(process.execPath, ['--test'], {
       cwd: shop,
       encoding: 'utf8',
     });

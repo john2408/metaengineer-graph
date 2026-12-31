@@ -22,6 +22,7 @@ examples/bike-shop/site/
 # Live-shop page fixtures: small edits of that site, kept in its style
 examples/bike-shop-live/fixtures/page-catalog/
 examples/bike-shop-live/fixtures/page-detail/
+examples/bike-shop-live/fixtures/page-booking/index.html
 
 # Astro-generated types and content modules
 website/.astro/

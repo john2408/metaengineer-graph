@@ -40,7 +40,7 @@
   {
     "id": "page-booking",
     "title": "Page: book-a-service form",
-    "brief": "FAKE_COPY bike-shop-live/page-booking/book.html book.html\nFAKE_COPY bike-shop-live/page-booking/css/book.css css/book.css\nFAKE_COPY bike-shop-live/page-booking/js/book.js js/book.js",
-    "paths": ["book.html", "css/book.css", "js/book.js"]
+    "brief": "FAKE_COPY bike-shop-live/page-booking/book.html book.html\nFAKE_COPY bike-shop-live/page-booking/css/book.css css/book.css\nFAKE_COPY bike-shop-live/page-booking/js/book.js js/book.js\nFAKE_COPY bike-shop-live/page-booking/index.html index.html",
+    "paths": ["book.html", "css/book.css", "js/book.js", "index.html"]
   }
 ]

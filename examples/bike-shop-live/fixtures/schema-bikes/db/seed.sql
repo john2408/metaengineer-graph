@@ -15,11 +15,9 @@ insert into bikes (id, name, type, price, image, specs, in_stock, featured, desc
   ('volt-trail-625', 'Volt Trail 625', 'ebike', 4499, 'img/photos/ebike.jpg', '["625Wh battery", "140mm travel", "85Nm mid-drive"]'::jsonb, false, false, 'Electric trail bike with a powerful 85 Nm motor and 140 mm travel. Ride more descents and fewer pushes.', '{"Motor": "Mid-drive, 85 Nm, 25 km/h assist", "Battery": "625 Wh, integrated", "Range": "Up to 110 km (eco mode)", "Suspension": "150 mm fork, 140 mm rear", "Drivetrain": "Shimano Deore XT, 1×12", "Brakes": "4-piston hydraulic, 203 mm", "Tyres": "29×2.5\"", "Weight": "24.8 kg (size M)", "Sizes": "S, M, L, XL"}'::jsonb)
 on conflict (id) do nothing;
 
-insert into service_slots (id, starts_at, minutes) values
-  (1, '2027-03-06T10:00:00+01:00', 60),
-  (2, '2027-03-06T11:00:00+01:00', 60),
-  (3, '2027-03-06T12:00:00+01:00', 60),
-  (4, '2027-03-13T10:00:00+01:00', 60),
-  (5, '2027-03-13T11:00:00+01:00', 60),
-  (6, '2027-03-13T12:00:00+01:00', 60)
+-- Six slots one and two weeks from the first seed, 10:00, 11:00 and 12:00
+-- shop time, so a fresh database always has upcoming slots.
+insert into service_slots (id, starts_at, minutes)
+select row_number() over (order by d, h), ((current_date + d)::timestamp + make_interval(hours => h)) at time zone 'Europe/Berlin', 60
+from unnest(array[7, 14]) as d, unnest(array[10, 11, 12]) as h
 on conflict (id) do nothing;
