@@ -5,6 +5,8 @@ import {
   mkdirSync,
   readFileSync,
   readdirSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -208,6 +210,88 @@ it('FAKE_COPY copies multi-line fixtures byte for byte and refuses escapes', () 
   mkdirSync(readOnly);
   expect(fake(readOnly, `FAKE_COPY ${source} a.mjs`, true).status).toBe(2);
   expect(readdirSync(readOnly)).toEqual([]);
+});
+
+it('FAKE_COPY refuses an example folder or fixtures root that is a symlink', () => {
+  const outside = join(f.root, 'outside');
+  mkdirSync(join(outside, 'fixtures'), { recursive: true });
+  writeFileSync(join(outside, 'fixtures/secret.txt'), 'secret');
+  const tag = `zz-link-test-${process.pid}-${Date.now()}`;
+  const linkedExample = resolve('examples', `${tag}-a`);
+  const realExample = resolve('examples', `${tag}-b`);
+  symlinkSync(outside, linkedExample);
+  mkdirSync(realExample);
+  symlinkSync(join(outside, 'fixtures'), join(realExample, 'fixtures'));
+  try {
+    const cwd = join(f.root, 'work');
+    mkdirSync(cwd);
+    for (const example of [`${tag}-a`, `${tag}-b`]) {
+      const result = fake(cwd, `FAKE_COPY ${example}/secret.txt x.txt`);
+      expect(result.status, example).toBe(2);
+      expect(JSON.parse(result.stdout).evidence[0].summary).toMatch(
+        /symlink refused/,
+      );
+    }
+    expect(existsSync(join(cwd, 'x.txt'))).toBe(false);
+  } finally {
+    rmSync(linkedExample, { force: true });
+    rmSync(realExample, { recursive: true, force: true });
+  }
+});
+
+it('FAKE_LESSON records up to three lessons for workers and prints LESSON lines for reviewers', () => {
+  const cwd = join(f.root, 'work');
+  mkdirSync(cwd);
+  const lesson =
+    'FAKE_LESSON validation Validate input at the API boundary, failing test first';
+  const worker = fake(
+    cwd,
+    `${lesson}\nFAKE_LESSON testing Stub the db\nFAKE_UNKNOWN x`,
+  );
+  expect(worker.status, worker.stdout).toBe(0);
+  const report = JSON.parse(readFileSync(join(cwd, '.mg/result.json'), 'utf8'));
+  expect(report.lessons).toEqual([
+    {
+      category: 'validation',
+      text: 'Validate input at the API boundary, failing test first',
+    },
+    { category: 'testing', text: 'Stub the db' },
+  ]);
+  expect(worker.stdout).not.toContain('LESSON:');
+  const plain = fake(cwd, 'FAKE_WRITE a.txt a');
+  expect(
+    JSON.parse(readFileSync(join(cwd, '.mg/result.json'), 'utf8')).lessons,
+  ).toBeUndefined();
+  expect(plain.status).toBe(0);
+  for (const bad of [
+    `${lesson}\n${lesson}\n${lesson}\n${lesson}`,
+    'FAKE_LESSON validation',
+    'FAKE_LESSON Bad-Category text',
+    `FAKE_LESSON validation ${'x'.repeat(301)}`,
+  ]) {
+    const result = fake(cwd, bad);
+    expect(result.status, bad).toBe(2);
+    expect(
+      JSON.parse(readFileSync(join(cwd, '.mg/result.json'), 'utf8')).lessons
+        ?.length ?? 0,
+    ).toBeLessThanOrEqual(3);
+  }
+  const review = join(f.root, 'review');
+  mkdirSync(review);
+  const reviewer = fake(
+    review,
+    `FAKE_VERDICT NO_GO abc1234 a taken slot is accepted\n${lesson}`,
+    true,
+  );
+  expect(reviewer.status).toBe(0);
+  expect(reviewer.stdout).toMatch(
+    /^VERDICT: NO_GO abc1234\na taken slot is accepted\nLESSON: validation Validate input at the API boundary, failing test first\n/,
+  );
+  expect(readdirSync(review)).toEqual([]);
+  const lessonOnly = fake(review, lesson, true);
+  expect(lessonOnly.stdout.split('\n')[0]).toBe(
+    'LESSON: validation Validate input at the API boundary, failing test first',
+  );
 });
 
 it('[ps] schema swarm delivers the migrations on branches; after the human gate they apply in PGlite and the API serves the seed', async () => {

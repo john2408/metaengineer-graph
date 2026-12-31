@@ -2,8 +2,13 @@
   {
     "id": "api-bikes",
     "title": "API: list bikes and get one bike, plus the node:http server",
-    "brief": "FAKE_COPY bike-shop-live/api-bikes/api/bikes.mjs api/bikes.mjs\nFAKE_COPY bike-shop-live/api-bikes/api/server.mjs api/server.mjs\nFAKE_COPY bike-shop-live/api-bikes/test/bikes.test.mjs test/bikes.test.mjs",
-    "paths": ["api/bikes.mjs", "api/server.mjs", "test/bikes.test.mjs"]
+    "brief": "FAKE_COPY bike-shop-live/api-bikes/api/bikes.mjs api/bikes.mjs\nFAKE_COPY bike-shop-live/api-bikes/api/server.mjs api/server.mjs\nFAKE_COPY bike-shop-live/api-bikes/test/bikes.test.mjs test/bikes.test.mjs\nFAKE_COPY bike-shop-live/api-bikes/test/server.test.mjs test/server.test.mjs",
+    "paths": [
+      "api/bikes.mjs",
+      "api/server.mjs",
+      "test/bikes.test.mjs",
+      "test/server.test.mjs"
+    ]
   },
   {
     "id": "api-slots",

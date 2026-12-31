@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // node:http server: JSON API under /api, the static site for everything else.
-import { createReadStream, statSync } from 'node:fs';
+import { createReadStream, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -48,17 +48,22 @@ function serveStatic(root, path, res) {
   const type = types[extname(file)];
   if (!type || !file.startsWith(`${root}${sep}`) || file.includes(`${sep}.`))
     return res.writeHead(404).end();
+  // Symlinks may point anywhere: root is a realpath, so a file reached
+  // without any symlink has the same realpath. Serve only those.
+  let real;
   try {
-    if (!statSync(file).isFile()) throw new Error('not a file');
+    real = realpathSync(file);
+    if (real !== file || !statSync(real).isFile())
+      throw new Error('symlink or not a file');
   } catch {
     return res.writeHead(404).end();
   }
   res.writeHead(200, { 'content-type': type });
-  createReadStream(file).pipe(res);
+  createReadStream(real).pipe(res);
 }
 
 export function createApp(db, root = process.cwd()) {
-  const base = resolve(root);
+  const base = realpathSync(resolve(root));
   return createServer(async (req, res) => {
     const path = new URL(req.url ?? '/', 'http://localhost').pathname;
     if (!path.startsWith('/api/')) return serveStatic(base, path, res);

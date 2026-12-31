@@ -18,7 +18,8 @@ let cwd,
   tokens = 1000,
   exitCode = 0;
 const evidence = [],
-  verdicts = [];
+  verdicts = [],
+  lessons = [];
 let failure = '',
   finishing = false,
   ignoreTerm = false;
@@ -30,8 +31,13 @@ process.on('SIGTERM', () => {
 function finish(code) {
   if (finishing) return;
   finishing = true;
-  const summary = verdicts.length
-    ? verdicts.join('\n')
+  // Reviewers report lessons as LESSON lines next to their verdict.
+  const lines = [
+    ...verdicts,
+    ...(readOnly ? lessons.map((l) => `LESSON: ${l.category} ${l.text}`) : []),
+  ];
+  const summary = lines.length
+    ? lines.join('\n')
     : `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`;
   const result = JSON.stringify({
     type: 'result',
@@ -49,7 +55,7 @@ function finish(code) {
         }),
   });
   // Piped stdout is asynchronous: flush even large evidence logs before exiting.
-  const prefix = readOnly && verdicts.length ? `${summary}\n` : '';
+  const prefix = readOnly && lines.length ? `${summary}\n` : '';
   process.stdout.write(`${prefix}${result}\n`, () => process.exit(code));
 }
 function safeWrite(path, content) {
@@ -90,9 +96,9 @@ function readFixture(name) {
     parts.some((part) => !part || part === '.' || part === '..')
   )
     throw new Error('fixture must be <example>/<relative path>');
-  const root = realpathSync(join(examplesDir, example, 'fixtures'));
-  const file = join(root, ...parts);
-  // realpath equal to the joined path: no symlink anywhere below the fixtures root.
+  // realpath equal to the joined path: no symlink from the example folder down
+  // to the file (the package location itself may sit below a symlink).
+  const file = join(realpathSync(examplesDir), example, 'fixtures', ...parts);
   if (realpathSync(file) !== file) throw new Error('fixture symlink refused');
   const stat = lstatSync(file);
   if (!stat.isFile() || stat.size > 1_000_000)
@@ -114,7 +120,7 @@ try {
     throw new Error('--cwd must be a directory');
   for (const line of brief.split(/\r?\n/)) {
     const match =
-      /^(FAKE_WRITE|FAKE_COPY|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
+      /^(FAKE_WRITE|FAKE_COPY|FAKE_LESSON|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
         line,
       );
     if (!match) continue;
@@ -133,6 +139,13 @@ try {
         if (readOnly) throw new Error('read-only run');
         safeWrite(copy[2], readFixture(copy[1]));
         writes++;
+      } else if (directive === 'FAKE_LESSON') {
+        const lesson = /^([a-z][a-z0-9-]{0,39})\s+(\S.*)$/.exec(arg);
+        if (!lesson) throw new Error('expected category and text');
+        if (lesson[2].length > 300)
+          throw new Error('lesson text over 300 chars');
+        if (lessons.length >= 3) throw new Error('at most 3 lessons per run');
+        lessons.push({ category: lesson[1], text: lesson[2].trim() });
       } else if (directive === 'FAKE_SLEEP') {
         const seconds = Number(arg);
         if (!arg || !Number.isFinite(seconds) || seconds < 0)
@@ -168,7 +181,7 @@ try {
     try {
       safeWrite(
         '.mg/result.json',
-        `${JSON.stringify({ summary: `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`, evidence })}\n`,
+        `${JSON.stringify({ summary: `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`, evidence, ...(lessons.length ? { lessons } : {}) })}\n`,
       );
     } catch (error) {
       exitCode = 2;
