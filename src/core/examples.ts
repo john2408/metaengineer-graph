@@ -14,7 +14,47 @@ import { atomicWrite, isMissing, safePath, text } from './files.js';
 import { useGraph } from './graphs.js';
 import { createProduct, productDir } from './products.js';
 
-export const exampleNames = ['bike-shop', 'swarm-demo'] as const;
+export const exampleNames = [
+  'bike-shop',
+  'swarm-demo',
+  'bike-shop-live',
+] as const;
+
+// site: the repository's first commit; base: files added on top of it;
+// items: swarm item files copied into the product.
+const examples = {
+  'bike-shop': {
+    title: 'Bike shop demo',
+    repo: 'bike-shop-site',
+    graph: 'bike-shop-site',
+    site: 'bike-shop/site',
+    commit: 'Bike shop demo site',
+    rules:
+      'A finished bicycle-shop example. The graph preserves the original run and reviews.',
+    items: [],
+  },
+  'swarm-demo': {
+    title: 'Offline swarm demo',
+    repo: 'swarm-demo-site',
+    graph: 'swarm-demo',
+    site: 'swarm-demo/site',
+    commit: 'Swarm demo site',
+    rules:
+      'Offline fake workers deliver branches. Stop at the existing human gate before any ordinary merge.',
+    items: ['swarm-items.json'],
+  },
+  'bike-shop-live': {
+    title: 'Bike shop goes live',
+    repo: 'bike-shop-live-site',
+    graph: 'bike-shop-live',
+    site: 'bike-shop/site',
+    base: 'bike-shop-live/base',
+    commit: 'Static bike shop site',
+    rules:
+      'Fake data only. Workers deliver migrations, API and pages on branches; humans decide every gate before migrations are applied or anything is merged.',
+    items: ['schema-items.json', 'build-items.json'],
+  },
+} as const;
 
 export interface ExampleOptions {
   id?: string;
@@ -30,9 +70,9 @@ export function installExample(
     throw new Error(
       `Unknown example: ${name}; available: ${exampleNames.join(', ')}`,
     );
-  const swarm = name === 'swarm-demo';
-  const title = swarm ? 'Offline swarm demo' : 'Bike shop demo';
-  const repoName = swarm ? 'swarm-demo-site' : 'bike-shop-site';
+  const example: (typeof examples)[keyof typeof examples] =
+    examples[name as keyof typeof examples];
+  const { title, repo: repoName } = example;
   const id = opts.id ?? name;
   const target = productDir(home, id);
   if (existsSync(target)) throw new Error(`Product already exists: ${id}`);
@@ -69,7 +109,15 @@ export function installExample(
   mkdirSync(repoDir);
   let productCreated = false;
   try {
-    cpSync(join(source, 'site'), repoDir, { recursive: true });
+    const examplesDir = join(source, '..');
+    cpSync(join(examplesDir, example.site), repoDir, { recursive: true });
+    if ('base' in example)
+      for (const file of readdirSync(join(examplesDir, example.base)))
+        // npm drops dotfiles like .gitignore from packages: they ship without the dot.
+        cpSync(
+          join(examplesDir, example.base, file),
+          join(repoDir, file === 'gitignore' ? '.gitignore' : file),
+        );
     const git = (...args: string[]) =>
       execFileSync('git', ['-C', repoDir, ...args], { stdio: 'pipe' });
     git('init', '-q');
@@ -86,26 +134,21 @@ export function installExample(
       'commit',
       '-q',
       '-m',
-      swarm ? 'Swarm demo site' : 'Bike shop demo site',
+      example.commit,
     );
     const product = createProduct(home, {
       id,
       name: title,
       pattern: 'monorepo',
       repos: [{ name: repoName, path: repoDir, mode: 'existing' }],
-      rules: swarm
-        ? 'Offline fake workers deliver branches. Stop at the existing human gate before any ordinary merge.'
-        : 'A finished bicycle-shop example. The graph preserves the original run and reviews.',
+      rules: example.rules,
     });
     productCreated = true;
     for (const { file, content } of graphFiles)
       atomicWrite(join(target, 'graphs', file), content);
-    if (swarm)
-      atomicWrite(
-        join(target, 'swarm-items.json'),
-        readFileSync(join(source, 'swarm-items.json'), 'utf8'),
-      );
-    useGraph(target, swarm ? 'swarm-demo' : 'bike-shop-site');
+    for (const file of example.items)
+      atomicWrite(join(target, file), readFileSync(join(source, file), 'utf8'));
+    useGraph(target, example.graph);
     return product;
   } catch (error) {
     if (productCreated) rmSync(target, { recursive: true, force: true });

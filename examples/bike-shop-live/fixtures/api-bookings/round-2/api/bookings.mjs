@@ -1,0 +1,44 @@
+// POST /api/bookings: book a workshop slot. Input is validated here, at the
+// API boundary; a taken slot answers 409 instead of a second booking.
+const email = /^[^@\s]+@[^@\s]+$/;
+
+function validate(input) {
+  if (!input || typeof input !== 'object') return 'body must be a JSON object';
+  if (!Number.isInteger(input.slotId) || input.slotId < 1)
+    return 'invalid slotId';
+  if (input.bikeId != null && !/^[a-z0-9-]{1,80}$/.test(input.bikeId))
+    return 'invalid bikeId';
+  if (
+    typeof input.name !== 'string' ||
+    !input.name.trim() ||
+    input.name.length > 100
+  )
+    return 'invalid name';
+  if (typeof input.email !== 'string' || !email.test(input.email))
+    return 'invalid email';
+  return null;
+}
+
+export async function createBooking(db, input) {
+  const error = validate(input);
+  if (error) return { status: 400, body: { error } };
+  const slot = await db.query(
+    `select s.id, (b.id is not null) as taken
+       from service_slots s left join bookings b on b.slot_id = s.id
+      where s.id = $1`,
+    [input.slotId],
+  );
+  if (!slot.rows.length)
+    return { status: 404, body: { error: 'slot not found' } };
+  if (slot.rows[0].taken)
+    return { status: 409, body: { error: 'slot already taken' } };
+  // The unique slot_id constraint closes the race between the check and the insert.
+  const { rows } = await db.query(
+    `insert into bookings (slot_id, bike_id, name, email)
+     values ($1, $2, $3, $4) on conflict (slot_id) do nothing returning id`,
+    [input.slotId, input.bikeId ?? null, input.name.trim(), input.email],
+  );
+  if (!rows.length)
+    return { status: 409, body: { error: 'slot already taken' } };
+  return { status: 201, body: { id: rows[0].id, slotId: input.slotId } };
+}

@@ -1,0 +1,41 @@
+[
+  {
+    "id": "api-bikes",
+    "title": "API: list bikes and get one bike, plus the node:http server",
+    "brief": "FAKE_COPY bike-shop-live/api-bikes/api/bikes.mjs api/bikes.mjs\nFAKE_COPY bike-shop-live/api-bikes/api/server.mjs api/server.mjs\nFAKE_COPY bike-shop-live/api-bikes/test/bikes.test.mjs test/bikes.test.mjs",
+    "paths": ["api/bikes.mjs", "api/server.mjs", "test/bikes.test.mjs"]
+  },
+  {
+    "id": "api-slots",
+    "title": "API: list workshop slots",
+    "brief": "FAKE_COPY bike-shop-live/api-slots/api/slots.mjs api/slots.mjs\nFAKE_COPY bike-shop-live/api-slots/test/slots.test.mjs test/slots.test.mjs",
+    "paths": ["api/slots.mjs", "test/slots.test.mjs"]
+  },
+  {
+    "id": "api-bookings",
+    "title": "API: book a workshop slot",
+    "rounds": [
+      "FAKE_COPY bike-shop-live/api-bookings/round-1/api/bookings.mjs api/bookings.mjs\nFAKE_COPY bike-shop-live/api-bookings/round-1/test/bookings.test.mjs test/bookings.test.mjs",
+      "FAKE_COPY bike-shop-live/api-bookings/round-2/api/bookings.mjs api/bookings.mjs\nFAKE_COPY bike-shop-live/api-bookings/round-2/test/bookings.test.mjs test/bookings.test.mjs"
+    ],
+    "paths": ["api/bookings.mjs", "test/bookings.test.mjs"]
+  },
+  {
+    "id": "page-catalog",
+    "title": "Page: catalog loads bikes from the API",
+    "brief": "FAKE_COPY bike-shop-live/page-catalog/js/catalog.js js/catalog.js",
+    "paths": ["js/catalog.js"]
+  },
+  {
+    "id": "page-detail",
+    "title": "Page: bike detail from the API, with a booking link",
+    "brief": "FAKE_COPY bike-shop-live/page-detail/js/detail.js js/detail.js",
+    "paths": ["js/detail.js"]
+  },
+  {
+    "id": "page-booking",
+    "title": "Page: book-a-service form",
+    "brief": "FAKE_COPY bike-shop-live/page-booking/book.html book.html\nFAKE_COPY bike-shop-live/page-booking/css/book.css css/book.css\nFAKE_COPY bike-shop-live/page-booking/js/book.js js/book.js",
+    "paths": ["book.html", "css/book.css", "js/book.js"]
+  }
+]

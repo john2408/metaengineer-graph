@@ -1,8 +1,15 @@
 #!/usr/bin/env node
 // For demos and tests; replaces the plan's test/fixtures/fake-harness.mjs.
-import { lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 let cwd,
   brief = '',
@@ -73,6 +80,25 @@ function safeWrite(path, content) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content);
 }
+// FAKE_COPY reads <example>/<path> from examples/<example>/fixtures of this package.
+const examplesDir = fileURLToPath(new URL('../examples/', import.meta.url));
+function readFixture(name) {
+  const [example, ...parts] = name.split('/');
+  if (
+    !/^[a-z0-9-]+$/.test(example) ||
+    !parts.length ||
+    parts.some((part) => !part || part === '.' || part === '..')
+  )
+    throw new Error('fixture must be <example>/<relative path>');
+  const root = realpathSync(join(examplesDir, example, 'fixtures'));
+  const file = join(root, ...parts);
+  // realpath equal to the joined path: no symlink anywhere below the fixtures root.
+  if (realpathSync(file) !== file) throw new Error('fixture symlink refused');
+  const stat = lstatSync(file);
+  if (!stat.isFile() || stat.size > 1_000_000)
+    throw new Error('fixture must be a regular file under 1 MB');
+  return readFileSync(file);
+}
 try {
   for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
@@ -88,7 +114,7 @@ try {
     throw new Error('--cwd must be a directory');
   for (const line of brief.split(/\r?\n/)) {
     const match =
-      /^(FAKE_WRITE|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
+      /^(FAKE_WRITE|FAKE_COPY|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
         line,
       );
     if (!match) continue;
@@ -100,6 +126,12 @@ try {
         const write = /^(\S+)\s+(.*)$/.exec(arg);
         if (!write) throw new Error('expected relative path and content');
         safeWrite(write[1], `${write[2]}\n`);
+        writes++;
+      } else if (directive === 'FAKE_COPY') {
+        const copy = /^(\S+)\s+(\S+)$/.exec(arg);
+        if (!copy) throw new Error('expected fixture and relative destination');
+        if (readOnly) throw new Error('read-only run');
+        safeWrite(copy[2], readFixture(copy[1]));
         writes++;
       } else if (directive === 'FAKE_SLEEP') {
         const seconds = Number(arg);

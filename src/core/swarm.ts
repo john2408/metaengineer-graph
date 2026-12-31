@@ -18,6 +18,8 @@ export interface SwarmItem {
   id: string;
   title: string;
   brief: string;
+  /** Optional brief per round: round N uses rounds[N-1], later rounds the last. */
+  rounds?: string[];
   paths?: string[];
 }
 function itemsPath(dir: string, source: string) {
@@ -94,7 +96,21 @@ export function readSwarmItems(dir: string, source: string): SwarmItem[] {
     if (seen.has(value.id)) throw new Error(`Duplicate item: ${value.id}`);
     seen.add(value.id);
     const title = oneLine(value.title, 'Item title');
-    const brief = text(value.brief, 'Item brief', true);
+    if (
+      value.rounds !== undefined &&
+      (!Array.isArray(value.rounds) ||
+        !value.rounds.length ||
+        value.rounds.length > 20)
+    )
+      throw new Error('Item rounds must be an array of 1 to 20 briefs');
+    const rounds: string[] | undefined = value.rounds?.map((r: unknown) =>
+      text(r, 'Item round brief', true),
+    );
+    const brief = text(
+      value.brief === undefined && rounds ? rounds[0] : value.brief,
+      'Item brief',
+      true,
+    );
     if (
       value.paths !== undefined &&
       (!Array.isArray(value.paths) ||
@@ -105,6 +121,7 @@ export function readSwarmItems(dir: string, source: string): SwarmItem[] {
       id: value.id,
       title,
       brief,
+      ...(rounds ? { rounds } : {}),
       ...(value.paths !== undefined ? { paths: value.paths } : {}),
     };
   });
@@ -137,7 +154,10 @@ export function swarmItems(rows: WorkRow[], node: string) {
   });
 }
 export function swarmBrief(item: SwarmItem, round: number, note?: string) {
-  return `${item.title}\nItem: ${item.id}; round: ${round}\n\n${item.brief}\n${note === undefined ? '' : `\nNote from the previous round\n${note}\n`}\nWorker rule: edit only files in your worktree; write .mg/result.json with { summary, evidence: [{summary, ok}] }; do not commit; do not run mg.\n`;
+  const brief = item.rounds
+    ? item.rounds[Math.min(round, item.rounds.length) - 1]
+    : item.brief;
+  return `${item.title}\nItem: ${item.id}; round: ${round}\n\n${brief}\n${note === undefined ? '' : `\nNote from the previous round\n${note}\n`}\nWorker rule: edit only files in your worktree; write .mg/result.json with { summary, evidence: [{summary, ok}] }; do not commit; do not run mg.\n`;
 }
 function queueSwarm(
   dir: string,

@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Book a service — Spoke &amp; Chain Cycles</title>
+    <meta
+      name="description"
+      content="Book a one-hour workshop service at Spoke & Chain Cycles."
+    />
+    <script>
+      document.documentElement.classList.add('js');
+    </script>
+    <link rel="stylesheet" href="css/tokens.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/book.css" />
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Skip to content</a>
+
+    <header class="site-header">
+      <div class="container site-header__inner">
+        <a class="logo" href="index.html">Spoke <span>&amp;</span> Chain</a>
+        <button
+          class="nav-toggle"
+          type="button"
+          aria-expanded="false"
+          aria-controls="site-nav"
+        >
+          Menu
+        </button>
+        <nav class="site-nav" id="site-nav" aria-label="Main">
+          <ul>
+            <li><a href="index.html">Home</a></li>
+            <li><a href="catalog.html">Catalog</a></li>
+            <li><a href="book.html">Book a service</a></li>
+            <li><a href="index.html#visit">Visit</a></li>
+          </ul>
+        </nav>
+      </div>
+    </header>
+
+    <main id="main" tabindex="-1">
+      <section class="section booking" aria-labelledby="booking-title">
+        <div class="container booking__inner">
+          <h1 id="booking-title">Book a service</h1>
+          <p class="booking__lead">
+            One hour in the workshop: safety check, gears and brakes adjusted, a
+            test ride with the mechanic.
+          </p>
+
+          <form class="booking__form" id="booking-form" novalidate>
+            <label for="slot">Time</label>
+            <select id="slot" name="slot" required>
+              <option value="">Loading times…</option>
+            </select>
+
+            <label for="bike"
+              >Bike <span class="booking__optional">(optional)</span></label
+            >
+            <select id="bike" name="bike">
+              <option value="">My own bike</option>
+            </select>
+
+            <label for="name">Name</label>
+            <input
+              id="name"
+              name="name"
+              autocomplete="name"
+              maxlength="100"
+              required
+            />
+
+            <label for="email">Email</label>
+            <input
+              id="email"
+              name="email"
+              type="email"
+              autocomplete="email"
+              required
+            />
+
+            <button class="btn btn--primary" type="submit">
+              Book this time
+            </button>
+            <p
+              class="booking__status"
+              id="booking-status"
+              role="status"
+              aria-live="polite"
+            ></p>
+          </form>
+
+          <noscript>
+            <p>
+              Booking needs JavaScript. Call us on +49 30 1234 5678 and we'll
+              find a time.
+            </p>
+          </noscript>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="container">
+        <div class="site-footer__grid">
+          <div>
+            <h2>Spoke &amp; Chain Cycles</h2>
+            <address>
+              Werkstattstraße 12<br />
+              10115 Berlin
+            </address>
+          </div>
+          <div>
+            <h2>Hours</h2>
+            <p>Tue–Fri 10:00–19:00<br />Sat 10:00–16:00<br />Sun–Mon closed</p>
+          </div>
+          <div>
+            <h2>Contact</h2>
+            <p>
+              <a href="tel:+493012345678">+49 30 1234 5678</a><br />
+              <a href="mailto:hello@spokeandchain.example"
+                >hello@spokeandchain.example</a
+              >
+            </p>
+          </div>
+        </div>
+        <p class="site-footer__small">
+          Demo site. Spoke &amp; Chain Cycles is a fictional shop.
+        </p>
+      </div>
+    </footer>
+
+    <script src="js/nav.js" defer></script>
+    <script src="js/book.js" defer></script>
+  </body>
+</html>

@@ -1,0 +1,40 @@
+/* Booking page */
+
+.booking {
+  padding-top: var(--s-7);
+}
+.booking__inner {
+  max-width: 36rem;
+}
+.booking__lead {
+  color: var(--muted);
+  margin-bottom: var(--s-5);
+}
+
+.booking__form {
+  display: grid;
+  gap: var(--s-2);
+}
+.booking__form label {
+  font-weight: 600;
+  margin-top: var(--s-3);
+}
+.booking__form input,
+.booking__form select {
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
+.booking__form .btn {
+  justify-self: start;
+  margin-top: var(--s-4);
+}
+.booking__optional {
+  color: var(--muted);
+  font-weight: 400;
+}
+.booking__status {
+  min-height: 1.5em;
+  font-weight: 600;
+}

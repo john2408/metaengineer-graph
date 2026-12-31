@@ -10,6 +10,7 @@ export default tseslint.config(
       'website/dist/**',
       'website/.astro/**',
       'examples/bike-shop/site/**', // Preserve the bundled demo site as shipped.
+      'examples/bike-shop-live/fixtures/page-*/**', // Browser pages in the site's style.
     ],
   },
   js.configs.recommended,
