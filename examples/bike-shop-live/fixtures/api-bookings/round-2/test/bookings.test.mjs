@@ -55,11 +55,26 @@ test('answers 404 for an unknown slot', async () => {
   assert.equal((await createBooking(stubDb(), booking)).status, 404);
 });
 
+test('answers 422 for a bike that does not exist', async () => {
+  const db = stubDb({ slots: { 2: false } });
+  db.query = async (sql, params) => {
+    if (/^\s*select/i.test(sql))
+      return { rows: [{ id: 2, taken: false, past: false }] };
+    throw Object.assign(new Error('fk'), { code: '23503', params });
+  };
+  const result = await createBooking(db, {
+    ...booking,
+    bikeId: 'no-such-bike',
+  });
+  assert.deepEqual(result, { status: 422, body: { error: 'unknown bike' } });
+});
+
 test('rejects invalid input before touching the database', async () => {
   const db = stubDb({ slots: { 2: false } });
   for (const input of [
     null,
     { ...booking, slotId: '2' },
+    { ...booking, slotId: 2 ** 31 },
     { ...booking, name: ' ' },
     { ...booking, email: 'not-an-email' },
     { ...booking, bikeId: '../x' },

@@ -5,7 +5,12 @@ const email = /^[^@\s]+@[^@\s]+$/;
 
 function validate(input) {
   if (!input || typeof input !== 'object') return 'body must be a JSON object';
-  if (!Number.isInteger(input.slotId) || input.slotId < 1)
+  // Postgres integer range: larger ids would fail in the database.
+  if (
+    !Number.isInteger(input.slotId) ||
+    input.slotId < 1 ||
+    input.slotId > 2_147_483_647
+  )
     return 'invalid slotId';
   if (
     input.bikeId != null &&
@@ -41,12 +46,20 @@ export async function createBooking(db, input) {
     return { status: 409, body: { error: 'slot already taken' } };
   // The unique slot_id constraint closes the race between the check and the
   // insert; the starts_at condition closes it for a slot that just passed.
-  const { rows } = await db.query(
-    `insert into bookings (slot_id, bike_id, name, email)
+  let rows;
+  try {
+    ({ rows } = await db.query(
+      `insert into bookings (slot_id, bike_id, name, email)
      select id, $2, $3, $4 from service_slots where id = $1 and starts_at > now()
      on conflict (slot_id) do nothing returning id`,
-    [input.slotId, input.bikeId ?? null, input.name.trim(), input.email],
-  );
+      [input.slotId, input.bikeId ?? null, input.name.trim(), input.email],
+    ));
+  } catch (error) {
+    // foreign_key_violation: the bike does not exist.
+    if (error.code === '23503')
+      return { status: 422, body: { error: 'unknown bike' } };
+    throw error;
+  }
   if (!rows.length)
     return { status: 409, body: { error: 'slot no longer available' } };
   return { status: 201, body: { id: rows[0].id, slotId: input.slotId } };

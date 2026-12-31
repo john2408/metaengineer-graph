@@ -60,9 +60,15 @@
       "We couldn't load the workshop times. Please call us on +49 30 1234 5678.";
   });
 
+  const submit = form.querySelector('button[type="submit"]');
+  let pending = false;
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
-    if (!form.reportValidity()) return;
+    // One request at a time: a second click would book twice or race.
+    if (pending || !form.reportValidity()) return;
+    pending = true;
+    submit.disabled = true;
     status.textContent = 'Booking…';
     fetch('api/bookings', {
       method: 'POST',
@@ -84,11 +90,17 @@
         } else {
           status.textContent = 'Please check the form and try again.';
         }
-        return loadSlots();
+        // A failed refresh keeps the booking result; the server re-checks
+        // the slot on the next submit anyway.
+        loadSlots().catch(() => {});
       })
       .catch(() => {
         status.textContent =
           "We couldn't book right now. Please try again or call us.";
+      })
+      .finally(() => {
+        pending = false;
+        submit.disabled = false;
       });
   });
 })();

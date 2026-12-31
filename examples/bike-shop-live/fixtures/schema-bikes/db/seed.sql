@@ -1,4 +1,4 @@
--- Demo data only: the bikes from site/data/bikes.json and six invented workshop slots.
+-- Demo data only: the bikes from site/data/bikes.json and invented workshop slots.
 -- Safe to run more than once.
 insert into bikes (id, name, type, price, image, specs, in_stock, featured, description, details) values
   ('tarmac-sprint-105', 'Tarmac Sprint 105', 'road', 1649, 'img/photos/road.jpg', '["Aluminium frame", "Shimano 105, 12-speed", "Hydraulic disc brakes"]'::jsonb, true, true, 'A fast, dependable aluminium road bike for club runs and long summer weekends, with the shifting and braking of bikes twice the price.', '{"Frame": "Hydroformed 6061 aluminium", "Fork": "Full carbon, flat-mount disc", "Groupset": "Shimano 105 R7100, 2×12", "Gearing": "50/34 chainset, 11–34 cassette", "Brakes": "Shimano 105 hydraulic disc, 160 mm rotors", "Wheels": "Alloy, tubeless-ready, 12 mm thru-axles", "Tyres": "700×28c", "Weight": "9.1 kg (size 56)", "Sizes": "50, 52, 54, 56, 58, 61"}'::jsonb),
@@ -15,9 +15,12 @@ insert into bikes (id, name, type, price, image, specs, in_stock, featured, desc
   ('volt-trail-625', 'Volt Trail 625', 'ebike', 4499, 'img/photos/ebike.jpg', '["625Wh battery", "140mm travel", "85Nm mid-drive"]'::jsonb, false, false, 'Electric trail bike with a powerful 85 Nm motor and 140 mm travel. Ride more descents and fewer pushes.', '{"Motor": "Mid-drive, 85 Nm, 25 km/h assist", "Battery": "625 Wh, integrated", "Range": "Up to 110 km (eco mode)", "Suspension": "150 mm fork, 140 mm rear", "Drivetrain": "Shimano Deore XT, 1×12", "Brakes": "4-piston hydraulic, 203 mm", "Tyres": "29×2.5\"", "Weight": "24.8 kg (size M)", "Sizes": "S, M, L, XL"}'::jsonb)
 on conflict (id) do nothing;
 
--- Six slots one and two weeks from the first seed, 10:00, 11:00 and 12:00
--- shop time, so a fresh database always has upcoming slots.
-insert into service_slots (id, starts_at, minutes)
-select row_number() over (order by d, h), ((current_date + d)::timestamp + make_interval(hours => h)) at time zone 'Europe/Berlin', 60
-from unnest(array[7, 14]) as d, unnest(array[10, 11, 12]) as h
-on conflict (id) do nothing;
+-- Workshop slots for the next 14 days, Tuesday to Saturday at 10:00, 11:00
+-- and 12:00 shop time. Every migrate run tops them up, so there are always
+-- upcoming slots; existing slots (unique starts_at) stay as they are.
+insert into service_slots (starts_at, minutes)
+select ((current_date + d)::timestamp + make_interval(hours => h)) at time zone 'Europe/Berlin', 60
+from generate_series(1, 14) as d, unnest(array[10, 11, 12]) as h
+where extract(isodow from current_date + d) between 2 and 6
+order by 1
+on conflict (starts_at) do nothing;

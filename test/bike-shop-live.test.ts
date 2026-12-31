@@ -388,6 +388,25 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
   const seed = JSON.parse(readFileSync(join(shop, 'data/bikes.json'), 'utf8'));
   expect(await count('bikes')).toBe(seed.length);
 
+  // The seed is relative to today: every slot is upcoming.
+  const upcoming = await count('service_slots where starts_at > now()');
+  expect(upcoming).toBe(await count('service_slots'));
+  expect(upcoming).toBeGreaterThanOrEqual(24); // Tue-Sat, 3 a day, 14 days
+  // Slots expire; every migrate run tops up the next 14 days again.
+  await db.exec(
+    "update service_slots set starts_at = starts_at - interval '60 days'",
+  );
+  expect(await migrate(db, shop)).toEqual([]);
+  expect(await count('service_slots where starts_at > now()')).toBe(upcoming);
+  await db.exec(
+    'delete from service_slots where starts_at < now() and id not in (select slot_id from bookings)',
+  );
+  const ids = (
+    await db.query<{ id: number }>(
+      'select id from service_slots order by starts_at',
+    )
+  ).rows.map((r) => r.id);
+
   // Row-level security in PGlite: public read on bikes, insert-only bookings.
   await db.exec('set role shop_public');
   expect(await count('bikes')).toBe(seed.length);
@@ -395,14 +414,14 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
     db.query("update bikes set price = 0 where id = 'allez-classic'"),
   ).rejects.toThrow(/permission denied/);
   await db.query(
-    "insert into bookings (slot_id, name, email) values (6, 'Public Example', 'public@example.test')",
+    "insert into bookings (slot_id, name, email) values ($1, 'Public Example', 'public@example.test')",
+    [ids[5]],
   );
   await expect(db.query('select * from bookings')).rejects.toThrow(
     /permission denied/,
   );
   await db.exec('reset role');
-  // The seed is relative to today: every slot is upcoming. Add one past slot.
-  expect(await count('service_slots where starts_at > now()')).toBe(6);
+  // Add one past slot.
   await db.query(
     "insert into service_slots (id, starts_at) values (99, now() - interval '1 day')",
   );
@@ -419,10 +438,10 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
     expect(one).toMatchObject({ id: 'allez-classic', inStock: true });
     expect((await fetch(`${origin}/api/bikes/nope`)).status).toBe(404);
     const slots = await (await fetch(`${origin}/api/slots`)).json();
-    expect(slots).toHaveLength(6);
+    expect(slots).toHaveLength(upcoming);
     expect(slots.map((s: { id: number }) => s.id)).not.toContain(99);
     expect(slots.filter((s: { taken: boolean }) => s.taken)).toHaveLength(1);
-    const book = (slotId = 1) =>
+    const book = (slotId = ids[0]) =>
       fetch(`${origin}/api/bookings`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
@@ -436,6 +455,19 @@ it('[ps] schema swarm delivers the migrations on branches; after the human gate 
     expect((await book()).status).toBe(201);
     expect((await book()).status).toBe(409);
     expect((await book(99)).status).toBe(422);
+    const slot = slots.find(
+      (s: { id: number; taken: boolean }) => !s.taken && s.id !== ids[0],
+    );
+    const post = (body: object) =>
+      fetch(`${origin}/api/bookings`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ name: 'Bo', email: 'bo@example.test', ...body }),
+      });
+    expect(
+      (await post({ slotId: slot.id, bikeId: 'no-such-bike' })).status,
+    ).toBe(422);
+    expect((await post({ slotId: 2 ** 31 })).status).toBe(400);
     expect(await count('bookings where slot_id = 99')).toBe(0);
     const home = await (await fetch(`${origin}/`)).text();
     expect(home).toContain('href="book.html">Book a service');

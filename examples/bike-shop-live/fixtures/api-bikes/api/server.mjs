@@ -9,8 +9,9 @@ import {
   realpathSync,
   statSync,
 } from 'node:fs';
+import { Buffer } from 'node:buffer';
 import { createServer } from 'node:http';
-import { extname, join, normalize, resolve, sep } from 'node:path';
+import { extname, join, normalize, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getBike, listBikes } from './bikes.mjs';
 import { createBooking } from './bookings.mjs';
@@ -25,13 +26,16 @@ const types = {
 };
 
 async function readJson(req) {
-  let body = '';
+  // Collect bytes and decode once: a multi-byte character may span chunks.
+  const chunks = [];
+  let size = 0;
   for await (const chunk of req) {
-    body += chunk;
-    if (body.length > 10_000) throw Object.assign(new Error(), { status: 413 });
+    size += chunk.length;
+    if (size > 10_000) throw Object.assign(new Error(), { status: 413 });
+    chunks.push(chunk);
   }
   try {
-    return JSON.parse(body);
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch {
     throw Object.assign(new Error(), { status: 400 });
   }
@@ -54,7 +58,13 @@ function serveStatic(root, path, res) {
     `.${normalize(path === '/' ? '/index.html' : path)}`,
   );
   const type = types[extname(file)];
-  if (!type || !file.startsWith(`${root}${sep}`) || file.includes(`${sep}.`))
+  // Hidden files and folders are checked below the site root only.
+  const parts = relative(root, file).split(sep);
+  if (
+    !type ||
+    !file.startsWith(`${root}${sep}`) ||
+    parts.some((part) => part.startsWith('.'))
+  )
     return res.writeHead(404).end();
   // Symlinks may point anywhere: root is a realpath, so a file reached
   // without any symlink has the same realpath. Serve only those.
