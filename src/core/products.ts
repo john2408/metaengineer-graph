@@ -226,6 +226,11 @@ export function addRepos(dir: string, repos: ProductInput['repos']): Product {
     const path = realish(repo.path);
     if (paths.has(path)) throw new Error('Repo paths must be unique');
     paths.add(path);
+    for (const known of product.repos)
+      if (inside(known.path, repo.path) || inside(repo.path, known.path))
+        throw new Error(
+          `Repo paths must not overlap: ${known.path}, ${repo.path}`,
+        );
     checkRepo(repo, dir);
     if (lstatSync(safePath(dir, 'repos', repo.name), { throwIfNoEntry: false }))
       throw new Error(`repos/${repo.name} already exists`);

@@ -436,3 +436,26 @@ it('refuses overlapping --add-repo paths and rolls back failed links', () => {
     );
   expect(readFileSync(join(dir, 'product.json'), 'utf8')).toBe(before);
 });
+
+it('refuses --add-repo paths that overlap registered repos', () => {
+  const app = join(f.root, 'work', 'app');
+  mkdirSync(app, { recursive: true });
+  execFileSync('git', ['init', '-q', app]);
+  createProduct(f.home, {
+    id: 'multi',
+    name: 'Multi',
+    pattern: 'multirepo',
+    repos: [{ name: 'app', path: app, mode: 'existing' }],
+    rules: '',
+  });
+  const dir = join(f.home, 'multi');
+  const before = readFileSync(join(dir, 'product.json'), 'utf8');
+  for (const spec of [`nested=${join(app, 'nested')}`, 'outer=work']) {
+    const result = cli(['product', 'init', 'multi', '--add-repo', spec]);
+    expect(result.status, spec).toBe(1);
+    expect(result.stderr).toMatch(/must not overlap/);
+  }
+  expect(existsSync(join(app, 'nested'))).toBe(false);
+  expect(existsSync(join(f.root, 'work/.git'))).toBe(false);
+  expect(readFileSync(join(dir, 'product.json'), 'utf8')).toBe(before);
+});
