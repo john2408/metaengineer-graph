@@ -15,6 +15,13 @@ import {
   symlinkedComponent,
   writeJson,
 } from '../core/files.js';
+import {
+  DEFAULT_REVIEW_ROUNDS,
+  reviewState,
+  reviewTick,
+  verifiedWork,
+} from '../core/review.js';
+import type { SwarmRejection } from './terminalPolicy.js';
 import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
@@ -74,6 +81,8 @@ interface LauncherOptions {
       node: string,
       counts: { delivered: number; failed: number },
       recipients: string[],
+      /** Set for a rejected item's own notice: never a completion. */
+      rejected?: SwarmRejection[],
     ) => void;
   };
   /** Limit for one `git worktree add` (default 120 s, as before). */
@@ -608,47 +617,111 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         node: string;
         counts: { delivered: number; failed: number };
         recipients: string[];
+        rejected?: SwarmRejection[];
       }[] = [];
       const graph = readGraph(dir, graphId),
         rows = listWork(dir, graphId);
-      for (const [node, state] of Object.entries(graph.nodes)) {
-        if (!state.swarm) continue;
-        const items = swarmItems(rows, node);
-        if (!items.length || !items.every((i) => i.finished)) continue;
-        const key = `${node}:${items
-          .map((i) => i.current.id)
-          .sort()
-          .join(',')}`;
+      // Claim before any PTY write: a crash may lose a notice, never repeat it.
+      const claim = (
+        node: string,
+        key: string,
+        notice: Omit<(typeof pending)[number], 'node' | 'recipients'>,
+      ) => {
         if (
           graph.events.some(
             (e) =>
               e.type === 'swarm-notified' && e.node === node && e.note === key,
           )
         )
-          continue;
-        const delivered = items.filter(
-          (i) => i.current.result === 'delivered',
-        ).length;
+          return;
         const recipients = notifier.recipients();
-        if (!recipients.length) continue;
-        // Claim before any PTY write: a crash may lose a notice, never repeat it.
-        appendEvent(dir, graphId, {
+        if (!recipients.length) return;
+        const event = {
           ts: new Date().toISOString(),
-          type: 'swarm-notified',
-          by: 'launcher',
+          type: 'swarm-notified' as const,
+          by: 'launcher' as const,
           node,
           note: key,
-        });
-        pending.push({
+        };
+        appendEvent(dir, graphId, event);
+        graph.events.push(event);
+        pending.push({ node, recipients, ...notice });
+      };
+      for (const [node, state] of Object.entries(graph.nodes)) {
+        if (!state.swarm) continue;
+        const items = swarmItems(rows, node);
+        if (!items.length) continue;
+        const reviewer = state.swarm.reviewer;
+        if (!reviewer) {
+          if (!items.every((i) => i.finished)) continue;
+          const delivered = items.filter(
+            (i) => i.current.result === 'delivered',
+          ).length;
+          claim(
+            node,
+            `${node}:${items
+              .map((i) => i.current.id)
+              .sort()
+              .join(',')}`,
+            { counts: { delivered, failed: items.length - delivered } },
+          );
+          continue;
+        }
+        // With a reviewer an item is terminal only in the review sense: GO,
+        // a failed implementation, or a rejected review (autonomy is then
+        // off). A pending review blocks the completion notice (as swarm wait).
+        const verified = verifiedWork(dir);
+        const states = items
+          .map((i) => ({
+            item: i.item,
+            id: i.current.id,
+            round: i.current.round,
+            state: !i.finished
+              ? ('pending' as const)
+              : i.current.result !== 'delivered'
+                ? ('failed' as const)
+                : (() => {
+                    const review = reviewState(
+                      graph,
+                      rows,
+                      reviewer,
+                      i.current,
+                      verified,
+                    );
+                    return review === 'failed' ? 'rejected' : review;
+                  })(),
+          }))
+          .sort((a, b) => a.id.localeCompare(b.id));
+        // A rejection gets its own notice at once, never "continue".
+        for (const r of states.filter((r) => r.state === 'rejected'))
+          claim(node, `${node}:rejected:${r.id}`, {
+            counts: { delivered: 0, failed: 1 },
+            rejected: [
+              {
+                item: r.item,
+                round: r.round,
+                rounds: state.swarm.rounds ?? DEFAULT_REVIEW_ROUNDS,
+              },
+            ],
+          });
+        if (states.some((r) => r.state === 'pending' || r.state === 'rejected'))
+          continue;
+        claim(
           node,
-          counts: { delivered, failed: items.length - delivered },
-          recipients,
-        });
+          `${node}:${states.map((r) => `${r.id}=${r.state}`).join(',')}`,
+          {
+            counts: {
+              delivered: states.filter((r) => r.state === 'verified').length,
+              failed: states.filter((r) => r.state === 'failed').length,
+            },
+          },
+        );
       }
       return pending;
     });
-    for (const { node, counts, recipients } of notices)
-      notifier.send(node, counts, recipients);
+    for (const { node, counts, recipients, rejected } of notices)
+      if (rejected) notifier.send(node, counts, recipients, rejected);
+      else notifier.send(node, counts, recipients);
   }
   // Public for deterministic offline tests. A timer tick never escapes an error,
   // and overlapping calls on this launcher cannot launch the same queue twice.
@@ -709,6 +782,12 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // No network fetch, checkout or version process may age the shared snapshot
     // before another graph's signals/reconciliation have been applied.
     for (const { dir, graphId } of reconciled) {
+      try {
+        // Queue due reviews and ingest verdicts before this tick's launches.
+        reviewTick(dir, graphId, mirror);
+      } catch {
+        /* Retry next tick; launches continue. */
+      }
       try {
         for (const row of listWork(dir, graphId).filter(
           (r) => r.result === 'queued',

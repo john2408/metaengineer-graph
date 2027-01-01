@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { oneLine, readJson, safePath, text, validateId } from './files.js';
 import { readGraph } from './graphs.js';
+import { reviewState, verifiedWork } from './review.js';
 import { getHarness, loadGenericHarnesses } from './harnesses/index.js';
 import { withGraphLock } from './lock.js';
 import { readProduct } from './products.js';
@@ -20,6 +21,8 @@ export interface SwarmItem {
   brief: string;
   /** Optional brief per round: round N uses rounds[N-1], later rounds the last. */
   rounds?: string[];
+  /** Optional reviewer brief per round (same rule); {{head}} names the commit. */
+  reviews?: string[];
   paths?: string[];
 }
 function itemsPath(dir: string, source: string) {
@@ -52,6 +55,12 @@ export function validateSwarm(
     if (input.harnesses.includes(input.reviewer))
       throw new Error('Keep implementer and reviewer different');
   }
+  if (
+    input.rounds !== undefined &&
+    (!Number.isInteger(input.rounds) || input.rounds < 1 || input.rounds > 3)
+  )
+    // Plan §6: at most 3 review rounds per item, then stop.
+    throw new Error('Review rounds must be an integer from 1 to 3');
   const max = input.max === undefined ? 3 : input.max;
   if (!Number.isInteger(max) || max < 1 || max > 20)
     throw new Error('Swarm max must be an integer from 1 to 20');
@@ -71,6 +80,7 @@ export function validateSwarm(
     max,
     branchPrefix,
     ...(input.reviewer !== undefined ? { reviewer: input.reviewer } : {}),
+    ...(input.rounds !== undefined ? { rounds: input.rounds } : {}),
     ...(input.repo !== undefined ? { repo: input.repo } : {}),
   };
 }
@@ -106,6 +116,16 @@ export function readSwarmItems(dir: string, source: string): SwarmItem[] {
     const rounds: string[] | undefined = value.rounds?.map((r: unknown) =>
       text(r, 'Item round brief', true),
     );
+    if (
+      value.reviews !== undefined &&
+      (!Array.isArray(value.reviews) ||
+        !value.reviews.length ||
+        value.reviews.length > 20)
+    )
+      throw new Error('Item reviews must be an array of 1 to 20 briefs');
+    const reviews: string[] | undefined = value.reviews?.map((r: unknown) =>
+      text(r, 'Item review brief', true),
+    );
     const brief = text(
       value.brief === undefined && rounds ? rounds[0] : value.brief,
       'Item brief',
@@ -122,6 +142,7 @@ export function readSwarmItems(dir: string, source: string): SwarmItem[] {
       title,
       brief,
       ...(rounds ? { rounds } : {}),
+      ...(reviews ? { reviews } : {}),
       ...(value.paths !== undefined ? { paths: value.paths } : {}),
     };
   });
@@ -258,11 +279,22 @@ export async function waitSwarm(
   const deadline =
     timeout === undefined ? Infinity : Date.now() + timeout * 1000;
   for (;;) {
-    swarmNode(readGraph(dir, graph), node);
-    const items = swarmItems(listWork(dir, graph), node);
+    const state = readGraph(dir, graph);
+    const config = swarmNode(state, node);
+    const rows = listWork(dir, graph);
+    const items = swarmItems(rows, node);
     if (!items.length) throw new Error(`Run mg swarm start ${node} first`);
-    if (items.every((i) => i.finished))
-      return items.every((i) => i.current.result === 'delivered') ? 0 : 5;
+    if (items.every((i) => i.finished)) {
+      if (!items.every((i) => i.current.result === 'delivered')) return 5;
+      if (!config.reviewer) return 0;
+      // With a reviewer, success needs a GO (verified_done_at) per item.
+      const verified = verifiedWork(dir);
+      const reviews = items.map((i) =>
+        reviewState(state, rows, config.reviewer!, i.current, verified),
+      );
+      if (reviews.every((r) => r === 'verified')) return 0;
+      if (reviews.includes('failed') || !state.autonomy?.on) return 5;
+    }
     if (Date.now() >= deadline) return 4;
     await sleep(Math.min(1000, deadline - Date.now()));
   }

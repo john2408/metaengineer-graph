@@ -42,10 +42,12 @@ import {
 } from '../core/graphs.js';
 import {
   gateNotification,
+  reviewRejectedNotification,
   swarmNotification,
   resumeCommand,
   shouldNotifyGate,
   terminalEnv,
+  type SwarmRejection,
 } from './terminalPolicy.js';
 import {
   atomicWrite,
@@ -892,11 +894,14 @@ export function terminals(home: string) {
           node: string,
           counts: { delivered: number; failed: number },
           recipients: string[],
+          rejected?: SwarmRejection[],
         ) => {
           this.notifyAgents(
             product,
             graphId,
-            swarmNotification(node, counts),
+            rejected
+              ? reviewRejectedNotification(node, rejected)
+              : swarmNotification(node, counts),
             recipients,
           );
         },
