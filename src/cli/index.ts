@@ -41,6 +41,7 @@ import {
   formatSwarm,
 } from '../core/swarm.js';
 import { listWork, requestStop, stopAll } from '../core/work.js';
+import { rebuildLedger } from '../core/mirror.js';
 import {
   findServer,
   noServerMessage,
@@ -89,6 +90,7 @@ mg work list [--graph <id>] [--json]
 mg work check [--graph <id>] [--json]
 mg work stop <work-id> [--graph <id>]
 mg work stop --all [--graph <id>]
+mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
 mg status [--graph <id>]
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
 mg product init <id> --add-repo <name>=<path> [--add-repo …]
@@ -134,6 +136,7 @@ async function main() {
       'autonomy off',
       'product init',
       'product sync-skills',
+      'ledger rebuild',
     ].includes(workerCommand)
   )
     throw new Error(
@@ -270,6 +273,7 @@ async function main() {
     command === 'autonomy' ||
     command === 'work' ||
     command === 'swarm' ||
+    command === 'ledger' ||
     command === 'product'
       ? `${command} ${action}`
       : command;
@@ -313,6 +317,7 @@ async function main() {
     'work stop': [args.has('all') ? 2 : 3, ['graph', 'all']],
     'autonomy show': [2, ['graph']],
     'autonomy off': [2, ['graph', 'reason']],
+    'ledger rebuild': [2, []],
     status: [1, ['graph']],
     'product sync-skills': [2, []],
   };
@@ -330,6 +335,15 @@ async function main() {
     emit(
       { product: dir, skills: names },
       `Refreshed ${names.length} skills in ${dir}: ${names.join(', ')}`,
+    );
+    return;
+  }
+  if (command === 'ledger') {
+    // Through the running server, else directly under the server start lock.
+    const result = await rebuildLedger(dir);
+    emit(
+      result,
+      `Mirrored ${result.agents} workers in ${result.runs} graphs${result.skipped ? `; ${result.skipped} unreadable files skipped` : ''}`,
     );
     return;
   }

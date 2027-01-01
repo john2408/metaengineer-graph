@@ -100,25 +100,35 @@ Add `--json` for structured output. Node commands resolve the graph from
 Outside a product folder, `mg` uses `MG_PRODUCT`; `--product` overrides it.
 `mg graph use` changes the shared fallback without changing terminal bindings.
 
-| Command                                                                                                                                  | Purpose                                                                        |
-| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
-| `mg graph list`                                                                                                                          | List graphs.                                                                   |
-| `mg graph new <id> --title "<title>" [--kind work\|architecture] [--description "…"]`                                                    | Create a graph and set the shared current graph.                               |
-| `mg graph write <id> [--file <path> \| stdin]`                                                                                           | Replace validated Mermaid structure.                                           |
-| `mg graph show <id>`                                                                                                                     | Read structure and state.                                                      |
-| `mg graph use <id>`                                                                                                                      | Set the shared fallback graph.                                                 |
-| `mg template list`                                                                                                                       | List merged templates and their sources.                                       |
-| `mg template save <graph> [--id <id>] [--to product\|repo:<name>]`                                                                       | Save structure, title and description as a template (default: product).        |
-| `mg node set <node> [--graph <id>] [--owner agent\|human] [--agent <name>] [--role <role>] [--description "…"] [--links <graph-id,...>]` | Assign owner, agent, role, description and graph links.                        |
-| `mg evidence <node> "<summary>" [--link <url-or-path>] [--ok \| --fail] [--graph <id>]`                                                  | Append evidence and optional check result.                                     |
-| `mg mark <node> pending\|running\|done\|failed\|skipped [--graph <id>] [--note "…"]`                                                     | Update an agent step’s status.                                                 |
-| `mg gate open <node> [--graph <id>] [--note "…"]`                                                                                        | Request a human decision.                                                      |
-| `mg gate wait <node> [--graph <id>] [--timeout <seconds>]`                                                                               | Wait for a UI decision.                                                        |
-| `mg work list [--graph <id>] [--json]`                                                                                                   | List registered workers, outcomes, usage and warnings.                         |
-| `mg work check [--graph <id>] [--json]`                                                                                                  | Reconcile work, report stuck workers and enforce budgets; never launches work. |
-| `mg work stop <work-id> [--graph <id>]`                                                                                                  | Request a worker stop.                                                         |
-| `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                |
-| `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                            |
+| Command                                                                                                                                  | Purpose                                                                                    |
+| ---------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `mg graph list`                                                                                                                          | List graphs.                                                                               |
+| `mg graph new <id> --title "<title>" [--kind work\|architecture] [--description "…"]`                                                    | Create a graph and set the shared current graph.                                           |
+| `mg graph write <id> [--file <path> \| stdin]`                                                                                           | Replace validated Mermaid structure.                                                       |
+| `mg graph show <id>`                                                                                                                     | Read structure and state.                                                                  |
+| `mg graph use <id>`                                                                                                                      | Set the shared fallback graph.                                                             |
+| `mg template list`                                                                                                                       | List merged templates and their sources.                                                   |
+| `mg template save <graph> [--id <id>] [--to product\|repo:<name>]`                                                                       | Save structure, title and description as a template (default: product).                    |
+| `mg node set <node> [--graph <id>] [--owner agent\|human] [--agent <name>] [--role <role>] [--description "…"] [--links <graph-id,...>]` | Assign owner, agent, role, description and graph links.                                    |
+| `mg evidence <node> "<summary>" [--link <url-or-path>] [--ok \| --fail] [--graph <id>]`                                                  | Append evidence and optional check result.                                                 |
+| `mg mark <node> pending\|running\|done\|failed\|skipped [--graph <id>] [--note "…"]`                                                     | Update an agent step’s status.                                                             |
+| `mg gate open <node> [--graph <id>] [--note "…"]`                                                                                        | Request a human decision.                                                                  |
+| `mg gate wait <node> [--graph <id>] [--timeout <seconds>]`                                                                               | Wait for a UI decision.                                                                    |
+| `mg work list [--graph <id>] [--json]`                                                                                                   | List registered workers, outcomes, usage and warnings.                                     |
+| `mg work check [--graph <id>] [--json]`                                                                                                  | Reconcile work, report stuck workers and enforce budgets; never launches work.             |
+| `mg work stop <work-id> [--graph <id>]`                                                                                                  | Request a worker stop.                                                                     |
+| `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                            |
+| `mg ledger rebuild [--json]`                                                                                                             | Rebuild the `.mg/ledger.db` worker mirror from work files, through the server if one runs. |
+| `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                                        |
+
+The server mirrors worker rows (`work/<graph>/<id>.json` and the worker's
+pid and exit files, which stay authoritative) into the `agents` table of
+`<product>/.mg/ledger.db` on every launcher tick, keyed `<graph>/<work id>`. `mg ledger rebuild` upserts
+every row from files; it never deletes rows or resets ledger-only columns. The
+server (one per home) is the only writer: with a server running, the command
+goes through `POST /api/products/<product>/ledger/rebuild`; a server that does
+not answer makes it refuse; with none, the CLI writes the ledger itself while
+holding the server start lock, so no server can start mid-rebuild.
 
 `mg gate wait` blocks indefinitely unless `--timeout <seconds>` is supplied
 (decimal seconds are allowed). It returns the decision, optional comment and
