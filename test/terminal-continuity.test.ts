@@ -36,6 +36,12 @@ vi.mock('node-pty', () => ({
     onExit: vi.fn(),
   })),
 }));
+// The server loads node-pty lazily through require, which vi.mock does not
+// reach: hand it the mocked module.
+vi.mock('../src/server/pty.js', async () => {
+  const pty = await import('node-pty');
+  return { loadPty: () => pty };
+});
 
 let f: ReturnType<typeof fixture>;
 let registry: ReturnType<typeof terminals>;

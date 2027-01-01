@@ -1,6 +1,6 @@
 ---
 title: Install and run
-description: Build MetaEngineer Graph locally and create your first product.
+description: Install MetaEngineer Graph from a release or a checkout and create your first product.
 ---
 
 ## Requirements
@@ -8,10 +8,49 @@ description: Build MetaEngineer Graph locally and create your first product.
 - **Node 22.13+ (22.x)**, npm and git.
 - At least one of `claude`, `codex` or `opencode`, installed and logged in
   separately. The demo uses both Claude and Codex.
-- On Linux, Python 3, make and a C++ compiler for node-pty’s source build.
-  On macOS the install script prepares the shipped prebuilt helper.
+- Optional: on Linux, Python 3, make and a C++ compiler for node-pty’s
+  source build. On macOS the install script prepares the shipped prebuilt
+  helper. Without node-pty everything but terminal sessions works; starting a
+  session then says why it cannot.
 
-## Build and start
+## Install from a release
+
+Each GitHub release after 1.2.0 attaches
+`metaengineer-graph-<version>.tgz`: the CLI with the built server and web app,
+so it needs no build tools and no devDependency. Nothing is published to npm.
+Set `V` to the release you want, usually your plugin's version:
+
+```sh
+V=1.3.0
+npx -y --package "https://github.com/john2408/metaengineer-graph/releases/download/v$V/metaengineer-graph-$V.tgz" mg install
+export PATH="$HOME/metaengineer/bin:$PATH"
+mg --version
+mg serve
+```
+
+`mg install` runs once. It copies the package and its runtime dependencies
+to a fresh `$METAENGINEER_HOME/lib/<version>-<id>` and writes a small `mg` script to
+`$METAENGINEER_HOME/bin` that starts it with the Node that ran the install
+(or `node` on `PATH` if that one is gone). The npx cache can be cleaned
+afterwards; nothing is installed globally. Run the same command with a newer
+version to update: the script switches only once the new copy is complete,
+so an interrupted install keeps the previous `mg`. One install runs at a
+time (`lib/.install.lock`). It never deletes an older copy, because a
+server may still run from it. With no server running, `mg install --prune`
+removes old copies: it keeps the two newest and the one `mg` runs, and
+refuses while a server for this home runs or starts. The server puts
+`$METAENGINEER_HOME/bin` first on every worker's `PATH`.
+
+A running server keeps the copy it started from: `mg install` never stops
+it and says when it still runs the previous copy. To switch, stop that
+server (Ctrl-C, or end its process) and run `mg serve` again.
+Add the `export PATH=…` line to your shell profile; use your own
+`$METAENGINEER_HOME/bin` if you set one.
+
+A plain `npm install -g <tarball URL>` works too if you prefer a global
+install.
+
+## Build from a checkout
 
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git
@@ -19,6 +58,9 @@ cd metaengineer-graph
 npm ci && npm run build
 bin/mg serve
 ```
+
+`bin/mg install` from a checkout writes the same stable `mg`, pointing at the
+checkout.
 
 Open the **tokenised URL printed by `mg serve`**, or run `bin/mg open` to
 start the server if needed and open the app in your browser. It binds to

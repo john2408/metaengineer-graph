@@ -1,5 +1,14 @@
 #!/bin/sh
-MG_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# npm links this script into a bin directory: follow the links to the package.
+SELF=$0
+while [ -L "$SELF" ]; do
+  LINK=$(readlink -- "$SELF")
+  case $LINK in
+    /*) SELF=$LINK ;;
+    *) SELF=$(dirname -- "$SELF")/$LINK ;;
+  esac
+done
+MG_ROOT=$(CDPATH= cd -- "$(dirname -- "$SELF")/.." && pwd)
 if [ -f "$MG_ROOT/dist/cli/index.js" ]; then
   exec node "$MG_ROOT/dist/cli/index.js" "$@"
 else

@@ -10,8 +10,19 @@ product and plan, run and link graphs from any folder. The skills drive the
 
 ## 1. Install the `mg` CLI
 
-Until a release package exists, install `mg` from a checkout. It needs
-**Node 22.13+ (22.x)**, npm and git:
+It needs **Node 22.13+ (22.x)** and npm. Install it from the GitHub release
+that matches your plugin version (releases after 1.2.0 attach the package;
+set `V` to your plugin's version):
+
+```sh
+V=1.3.0
+npx -y --package "https://github.com/john2408/metaengineer-graph/releases/download/v$V/metaengineer-graph-$V.tgz" mg install
+export PATH="$HOME/metaengineer/bin:$PATH"   # $METAENGINEER_HOME/bin
+mg --version
+```
+
+See [Install and run](../install/) for what `mg install` writes. Or install
+from a checkout (needs git as well):
 
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git

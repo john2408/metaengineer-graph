@@ -39,20 +39,41 @@ jobs:
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
+      # The release package (D5) ships dist (server and web), so the tarball
+      # installs without tsx, Vite or any devDependency. The build runs first
+      # because prepack output would mix into the --json result.
+      - name: Pack release tarball
+        if: steps.tag.outputs.exists == 'false'
+        id: pack
+        run: |
+          npm run build
+          TARBALL=$(npm pack --ignore-scripts --json | node -e "process.stdout.write(JSON.parse(require('fs').readFileSync(0,'utf8'))[0].filename)")
+          test -f "$TARBALL"
+          echo "tarball=$TARBALL" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the tarball
+        if: steps.tag.outputs.exists == 'false'
+        env:
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          PREFIX=$(mktemp -d)
+          npm install -g --prefix "$PREFIX" --no-audit --no-fund "./$TARBALL"
+          "$PREFIX/bin/mg" --version
+          "$PREFIX/bin/mg" --help >/dev/null
       - name: Create GitHub release
         if: steps.tag.outputs.exists == 'false'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
         run: |
           NOTES_FILE="docs/releases/v${VERSION}.md"
           if [ -f "$NOTES_FILE" ]; then
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" "$TARBALL" \
               --target "$GITHUB_SHA" \
               --title "MetaEngineer Graph v${VERSION}" \
               --notes-file "$NOTES_FILE"
           else
-            gh release create "v${VERSION}" \
+            gh release create "v${VERSION}" "$TARBALL" \
               --target "$GITHUB_SHA" \
               --title "MetaEngineer Graph v${VERSION}" \
               --generate-notes

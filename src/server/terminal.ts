@@ -1,6 +1,6 @@
 import { parseProcesses, descendantGroups } from '../core/processes.js';
 export { parseProcesses, descendantGroups } from '../core/processes.js';
-import * as pty from 'node-pty';
+import { loadPty, type IPty } from './pty.js';
 import { withGraphLock } from '../core/lock.js';
 import { assertNoLiveWork, assertNoLiveWorktree } from '../core/work.js';
 import { delimiter, dirname, resolve } from 'node:path';
@@ -80,7 +80,7 @@ export function appendScrollback(path: string, data: Buffer) {
 type Active = {
   meta: TerminalSession;
   product: string;
-  process?: pty.IPty;
+  process?: IPty;
   clients: Set<WebSocket>;
   dirty?: boolean;
   /** A manual send is in flight; further clicks are ignored meanwhile. */
@@ -183,7 +183,7 @@ function signalGroups(active: Groups, signal: NodeJS.Signals) {
     }
 }
 /** SIGHUP the terminal's process groups, then SIGKILL whatever is left. */
-function terminateGroup(active: Groups, proc?: pty.IPty) {
+function terminateGroup(active: Groups, proc?: IPty) {
   signalGroups(active, 'SIGHUP');
   setTimeout(() => {
     if (proc && active.exitPending)
@@ -291,6 +291,8 @@ export function terminals(home: string) {
     previous?: TerminalSession,
   ): TerminalSession {
     if (stopped) throw new Error('Session registry is closed');
+    // Before any graph or worktree is created: without node-pty nothing starts.
+    const pty = loadPty();
     const dir = productDir(home, product);
     readProduct(dir);
     if (!input || typeof input !== 'object')
