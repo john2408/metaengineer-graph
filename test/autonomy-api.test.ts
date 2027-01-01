@@ -111,6 +111,11 @@ it('returns defaults and only safe work fields, preserving unknown usage', async
       'createdAt',
       'minutes',
       'tokens',
+      // Ledger view fields (3/26); null until a later slice sets them.
+      'role',
+      'parentId',
+      'claimedDoneAt',
+      'verifiedDoneAt',
     ].sort(),
   );
   expect(JSON.stringify(value)).not.toContain('launchToken');
