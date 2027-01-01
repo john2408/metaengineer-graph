@@ -15,6 +15,17 @@ export const fake: HarnessAdapter = {
     testedOn: '2026-12-16',
     note: 'own fixed script; writes only under its cwd (resolved, symlinks refused)',
   },
+  // Offline stand-in for tests: FAKE_ORCH lines script its turns.
+  orchestration: {
+    canOrchestrate: true,
+    localhost: true,
+    localhostArgs: [],
+    disallowedToolsArgs: ['--no-subagents'],
+    secretsReadable: null,
+    testedVersion: 'fake-1',
+    testedOn: '2027-01-01',
+    note: 'own fixed script; calls only MG_SERVER; has no subagent tool',
+  },
   command: ({ brief, cwd, readOnly }) => [
     process.execPath,
     script,

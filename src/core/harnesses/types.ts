@@ -151,3 +151,26 @@ export function orchestrationOf(adapter: HarnessAdapter): OrchestrationRecord {
     }
   );
 }
+/**
+ * The orchestrator launch class (plan §2): the adapter's implement command
+ * plus its verified localhost and disallowed-tools argv, before the "--" that
+ * ends its options (Claude applies the later --settings over the implement
+ * one; slice 8 spike). Throws for an adapter that cannot orchestrate.
+ */
+export function orchestratorCommand(
+  adapter: HarnessAdapter,
+  input: Omit<HarnessRunInput, 'readOnly'>,
+): string[] {
+  const record = orchestrationOf(adapter);
+  if (!record.canOrchestrate)
+    throw new Error(`Harness ${adapter.id} cannot orchestrate`);
+  const argv = adapter.command({ ...input, readOnly: false });
+  const end = argv.indexOf('--');
+  argv.splice(
+    end === -1 ? argv.length : end,
+    0,
+    ...(record.localhostArgs ?? []),
+    ...(record.disallowedToolsArgs ?? []),
+  );
+  return argv;
+}

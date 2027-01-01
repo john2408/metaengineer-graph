@@ -243,7 +243,8 @@ it('never lets a capability reach an operator route', async () => {
 
 it('checks the op per role and per capability', async () => {
   // Master refusal: no marking agent steps (no node.update).
-  expect(await mark(cap('master').token)).toMatchObject({
+  const master = cap('master').token;
+  expect(await mark(master)).toMatchObject({
     status: 403,
     body: { code: 'op_denied' },
   });
@@ -258,10 +259,12 @@ it('checks the op per role and per capability', async () => {
     body: { code: 'op_denied' },
   });
   expect((await agent('demo/status', narrow)).status).toBe(200);
-  // Only workers hold self.report; orchestrators cannot report for them.
-  expect(
-    await agent('demo/report', cap('orchestrator').token, { status: 'done' }),
-  ).toMatchObject({ status: 403, body: { code: 'op_denied' } });
+  // The master holds no self.report (slice 10 gave it to orchestrators and
+  // children for their own row, which ends their turns).
+  expect(await agent('demo/report', master, { status: 'done' })).toMatchObject({
+    status: 403,
+    body: { code: 'op_denied' },
+  });
   expect(readGraph(dir, 'task').nodes.build.status).toBe('pending');
 });
 

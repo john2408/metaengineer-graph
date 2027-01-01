@@ -56,7 +56,8 @@ it('derives each built-in harness’s roles from its sandbox and orchestration r
     codex: ['implementer', 'reviewer'],
     opencode: [],
     antigravity: ['reviewer'],
-    fake: ['implementer', 'reviewer'],
+    // Slice 10: the fake harness has a scripted orchestrator mode.
+    fake: ['implementer', 'reviewer', 'orchestrator'],
   });
   // allowUnsandboxed lifts the sandbox rule for workers only: never the
   // orchestrator rule, never Antigravity's reviewer-only limit.
@@ -65,7 +66,8 @@ it('derives each built-in harness’s roles from its sandbox and orchestration r
     codex: ['implementer', 'reviewer'],
     opencode: ['implementer', 'reviewer'],
     antigravity: ['reviewer'],
-    fake: ['implementer', 'reviewer'],
+    // Slice 10: the fake harness has a scripted orchestrator mode.
+    fake: ['implementer', 'reviewer', 'orchestrator'],
   });
   expect(
     roleEligibility(getHarness('opencode'), 'implementer', {

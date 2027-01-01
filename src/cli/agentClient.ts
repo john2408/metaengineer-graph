@@ -57,6 +57,10 @@ const SUPPORTED: Record<string, [number, string[]]> = {
   evidence: [3, ['graph', 'link', 'ok', 'fail']],
   'agent heartbeat': [2, []],
   'agent report': [3, []],
+  'agent spawn': [
+    2,
+    ['role', 'harness', 'model', 'brief', 'budget', 'node', 'item', 'repo'],
+  ],
 };
 
 /**
@@ -201,6 +205,26 @@ export async function runAgentCommand(
   } else if (key === 'agent heartbeat') {
     const beat = await call(token, product, 'heartbeat', {});
     emit(beat, `heartbeat ${String(beat.heartbeatAt)}`);
+  } else if (key === 'agent spawn') {
+    const role = args.value('role');
+    if (!role)
+      throw new Error('mg agent spawn needs --role orchestrator|child|worker');
+    const budget = args.value('budget');
+    if (budget !== undefined && !/^[1-9]\d*$/.test(budget))
+      throw new Error('--budget must be a positive integer (tokens)');
+    const body: Record<string, unknown> = {
+      role,
+      harness: args.value('harness') ?? 'claude',
+      ...(budget !== undefined ? { budget: Number(budget) } : {}),
+    };
+    for (const option of ['model', 'brief', 'node', 'item', 'repo'])
+      if (args.has(option)) body[option] = args.value(option);
+    // Queues a row only; the server's launcher starts it.
+    const queued = await call(token, product, 'spawn', body);
+    emit(
+      queued,
+      `queued ${String(queued.role)} ${String(queued.id)} (${String(queued.harness)}${queued.budget === null ? '' : `, budget ${String(queued.budget)} tokens`})`,
+    );
   } else {
     if (id !== 'done' && id !== 'failed')
       throw new Error('mg agent report needs done or failed');
