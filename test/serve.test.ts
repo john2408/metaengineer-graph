@@ -84,6 +84,13 @@ it('starts one detached server per home, then finds it instead of starting a sec
     /^http:\/\/127\.0\.0\.1:\d+\/\?token=[0-9a-f]{64}$/,
   );
   expect(statSync(serverStatePath(f.home)).mode & 0o777).toBe(0o600);
+  // The record holds no token; it is in .secrets (slice 9b read-deny).
+  const startup = new URL(first.url).searchParams.get('token')!;
+  expect(readFileSync(serverStatePath(f.home), 'utf8')).not.toContain(startup);
+  const tokenFile = join(f.home, '.secrets', 'server.token');
+  expect(readFileSync(tokenFile, 'utf8')).toContain(startup);
+  expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+  expect(statSync(join(f.home, '.secrets')).mode & 0o777).toBe(0o700);
   const info = await fetch(new URL('/api/info', first.url), {
     headers: {
       authorization: `Bearer ${new URL(first.url).searchParams.get('token')}`,
@@ -323,4 +330,37 @@ it('a live but unresponsive server blocks a second start; a refused port does no
     startedAt: '',
   });
   expect((await serverStatus(f.home)).status).toBe('absent');
+}, 30_000);
+
+it('moves a running legacy server token out of .server.json', async () => {
+  const server = await fakeServer(f.home);
+  try {
+    expect(readFileSync(serverStatePath(f.home), 'utf8')).toContain(
+      'fake-token',
+    );
+    const found = await serverStatus(f.home);
+    expect(found.status).toBe('running');
+    expect(readFileSync(serverStatePath(f.home), 'utf8')).not.toContain(
+      'fake-token',
+    );
+    const tokenFile = join(f.home, '.secrets', 'server.token');
+    expect(readFileSync(tokenFile, 'utf8')).toContain('fake-token');
+    expect(statSync(tokenFile).mode & 0o777).toBe(0o600);
+    // Still found after the move.
+    expect((await serverStatus(f.home)).status).toBe('running');
+  } finally {
+    server.stop();
+  }
+}, 30_000);
+
+it('refuses a legacy server whose token cannot be moved', async () => {
+  // A file where the secrets folder belongs makes the move fail.
+  mkdirSync(f.home, { recursive: true });
+  writeFileSync(join(f.home, '.secrets'), 'not a folder');
+  const server = await fakeServer(f.home);
+  try {
+    await expect(serverStatus(f.home)).rejects.toThrow(/restart the server/);
+  } finally {
+    server.stop();
+  }
 }, 30_000);

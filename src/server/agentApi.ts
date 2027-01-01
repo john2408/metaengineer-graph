@@ -7,6 +7,7 @@
  * graph. Error bodies are `{ error, code }` and never echo a token.
  */
 import { existsSync, utimesSync } from 'node:fs';
+import { basename } from 'node:path';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import {
   LIVE_AGENT_STATUSES,
@@ -15,11 +16,18 @@ import {
 } from '../core/capabilities.js';
 import { addEvidence, markNode, readGraph } from '../core/graphs.js';
 import { ledgerPath, openLedger, type Ledger } from '../core/ledger.js';
-import { productDir, readProduct } from '../core/products.js';
+import { listProducts, productDir, readProduct } from '../core/products.js';
 import type { MarkStatus } from '../core/types.js';
 import { isMissing } from '../core/files.js';
 import { readWork, workPath } from '../core/work.js';
 import { json } from './api.js';
+import {
+  createPairings,
+  detachMaster,
+  PairingError,
+  pruneMasterTokens,
+  type Pairings,
+} from './pairing.js';
 
 export const AGENT_PREFIX = '/api/agent/';
 const CAPABILITY = /mgc_[A-Za-z0-9_-]{43}/g;
@@ -33,6 +41,8 @@ const ACTIONS = {
   evidence: { method: 'POST', op: 'node.update' },
   heartbeat: { method: 'POST', op: 'heartbeat' },
   report: { method: 'POST', op: 'self.report' },
+  // The master revokes its own capability (mg master detach).
+  detach: { method: 'POST', op: 'read' },
 } as const;
 type Action = keyof typeof ACTIONS;
 
@@ -47,7 +57,7 @@ class AgentError extends Error {
 }
 const redact = (message: string) => message.replace(CAPABILITY, 'mgc_…');
 function fail(response: ServerResponse, error: unknown) {
-  if (error instanceof AgentError)
+  if (error instanceof AgentError || error instanceof PairingError)
     json(response, error.status, {
       error: redact(error.message),
       code: error.code,
@@ -129,7 +139,10 @@ const REASONS = {
   op: [403, 'Capability does not allow this operation'],
 } as const;
 
-export function createAgentApi(home: string) {
+export function createAgentApi(
+  home: string,
+  pairings: Pairings = createPairings(home),
+) {
   // One writable handle per product ledger, opened on first use.
   const ledgers = new Map<string, Ledger>();
   let closed = false;
@@ -199,6 +212,8 @@ export function createAgentApi(home: string) {
           author(cap),
         );
       }
+      case 'detach':
+        return detachMaster(home, basename(dir), ledger, cap);
       case 'heartbeat':
       case 'report': {
         const at = new Date().toISOString();
@@ -303,6 +318,96 @@ export function createAgentApi(home: string) {
     }
   }
 
+  /**
+   * `mg master attach` (slice 9b): POST …/pairing asks, GET …/pairing/<id>
+   * polls. No capability exists yet, so these are the only agent routes
+   * without one; they never return a token, only the code (once, to the
+   * asker) and, after approval, the token file path.
+   */
+  async function pairingRoute(
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ) {
+    const parts = url.pathname
+      .slice(AGENT_PREFIX.length)
+      .split('/')
+      .map(decodeURIComponent);
+    if (parts[1] !== 'pairing' || parts.length > 3) return false;
+    if (request.headers.authorization !== undefined)
+      throw new AgentError(
+        400,
+        'invalid_request',
+        'Pairing requests carry no credentials',
+      );
+    const ledger = parts[0] ? ledgerFor(parts[0]) : undefined;
+    if (!ledger)
+      throw new AgentError(404, 'unknown_product', 'Unknown product');
+    if (parts.length === 2 && request.method === 'POST') {
+      const input = await readBody(request);
+      json(
+        response,
+        201,
+        pairings.create(parts[0], ledger, {
+          run: optional(input, 'run'),
+          client: optional(input, 'client'),
+        }),
+      );
+    } else if (parts.length === 3 && request.method === 'GET')
+      json(response, 200, pairings.poll(parts[0], parts[2]));
+    else throw new AgentError(405, 'method_not_allowed', 'Method not allowed');
+    return true;
+  }
+
+  /**
+   * Operator routes, behind the startup token (app.ts): GET
+   * /api/products/<id>/pairings lists pending requests without codes; POST
+   * /api/products/<id>/pairings/<pid> { decision, code } decides one.
+   */
+  async function handleOperator(
+    request: IncomingMessage,
+    response: ServerResponse,
+    url: URL,
+  ) {
+    const parts = url.pathname.split('/').slice(2).map(decodeURIComponent);
+    if (parts[0] !== 'products' || parts[2] !== 'pairings') return false;
+    try {
+      const ledger = ledgerFor(parts[1]);
+      if (parts.length === 3 && request.method === 'GET') {
+        if (ledger) pruneMasterTokens(home, parts[1], ledger);
+        json(response, 200, ledger ? pairings.list(parts[1]) : []);
+        return true;
+      }
+      if (parts.length !== 4 || request.method !== 'POST')
+        throw new AgentError(405, 'method_not_allowed', 'Method not allowed');
+      if (!ledger)
+        throw new AgentError(404, 'unknown_product', 'Unknown product');
+      const input = await readBody(request);
+      const decision = input.decision;
+      if (decision !== 'approve' && decision !== 'deny')
+        throw new AgentError(
+          400,
+          'invalid_request',
+          'decision must be approve or deny',
+        );
+      json(
+        response,
+        200,
+        pairings.decide(
+          parts[1],
+          ledger,
+          parts[3],
+          decision,
+          optional(input, 'code'),
+        ),
+      );
+    } catch (error) {
+      if (!response.headersSent) fail(response, error);
+      else response.end();
+    }
+    return true;
+  }
+
   async function handle(
     request: IncomingMessage,
     response: ServerResponse,
@@ -324,6 +429,7 @@ export function createAgentApi(home: string) {
           'cookie_not_accepted',
           'The agent API accepts only a capability token, no cookies',
         );
+      if (await pairingRoute(request, response, url)) return;
       const header = request.headers.authorization;
       const token = header?.startsWith('Bearer ')
         ? header.slice('Bearer '.length)
@@ -389,8 +495,18 @@ export function createAgentApi(home: string) {
     }
   }
 
+  /** Drops token files of ended, expired or revoked masters (timer in app.ts). */
+  function pruneTokens() {
+    for (const { id } of listProducts(home)) {
+      const ledger = ledgerFor(id);
+      if (ledger) pruneMasterTokens(home, id, ledger);
+    }
+  }
+
   return {
     handle,
+    handleOperator,
+    pruneTokens,
     /** Refuses new requests (503) and never opens another ledger handle. */
     stop() {
       closed = true;

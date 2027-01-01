@@ -31,6 +31,7 @@ import { DeleteGraph } from './DeleteGraph.js';
 import { Wizard } from './Wizard.js';
 import { useTheme } from './theme.js';
 import { HostStatus, ThemeSwitch } from './HeaderControls.js';
+import { MasterPairing } from './MasterPairing.js';
 import { Icon } from './Icon.js';
 import { LogoMark } from './LogoMark.js';
 
@@ -597,6 +598,7 @@ export function App() {
             </button>
           </div>
         )}
+        {productId && <MasterPairing productId={productId} />}
         <div className="work-area">
           <WorkspaceRail
             workView={workView}

@@ -73,6 +73,7 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
           json(response, 403, { error: 'Invalid Origin' });
           return;
         }
+        if (await agentApi.handleOperator(request, response, url)) return;
         await api(request, response, url, home, ptys, hostInfo, mirror);
         return;
       }
@@ -323,7 +324,14 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
       ptys.prepareSwarmNotification(product, graph),
   });
   launcher.start();
-  const autonomyCheck = setInterval(() => checkAll(home), 30_000);
+  const autonomyCheck = setInterval(() => {
+    checkAll(home);
+    try {
+      agentApi.pruneTokens();
+    } catch {
+      /* Retried on the next tick. */
+    }
+  }, 30_000);
   autonomyCheck.unref();
   return {
     origin,

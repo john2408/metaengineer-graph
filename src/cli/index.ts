@@ -32,7 +32,12 @@ import type {
 } from '../core/types.js';
 import { checkAutonomy, readAutonomy, turnOff } from '../core/autonomy.js';
 import { parseArgs } from './args.js';
-import { readCapability, runAgentCommand } from './agentClient.js';
+import {
+  masterCapability,
+  readCapability,
+  runAgentCommand,
+  runMasterCommand,
+} from './agentClient.js';
 import { checkWork } from '../core/supervise.js';
 import {
   startSwarm,
@@ -95,6 +100,8 @@ mg work stop --all [--graph <id>]
 mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
 mg status [--graph <id>]
 mg agent heartbeat | mg agent report done|failed   (with a capability only)
+mg master attach [--run <id>] [--client <name>] [--timeout <seconds>]  (pair this session as the run's master; approve the code in the UI)
+mg master status | mg master detach [--run <id>]
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
 mg product init <id> --add-repo <name>=<path> [--add-repo …]
 mg product sync-skills
@@ -104,7 +111,8 @@ mg example --list
 Node defaults: --graph, then MG_GRAPH, then the shared current graph.
 With MG_CAPABILITY (or MG_CAPABILITY_FILE) mg runs API-only: status, mark,
 evidence and mg agent go to the server's agent API (MG_SERVER=http://127.0.0.1:<port>, else the
-running server); every other command is refused.
+running server); every other command is refused. MG_MASTER=1 does the same with the attached
+master's token from $METAENGINEER_HOME/.secrets (MG_RUN picks the run).
 MG_SESSION attributes marks, gate opens and evidence to their terminal session.
 Humans decide gates in the UI. Gate wait exits: 0 approved, 3 rejected, 4 timeout.
 Swarm start and redo need a running server (mg serve).
@@ -122,9 +130,19 @@ async function main() {
     console.log(args.has('json') ? JSON.stringify(value) : plain);
   // API-only mode: a capability routes state changes through the server and
   // refuses every direct file or ledger write (plan §2).
-  const capability = readCapability();
+  // MG_MASTER=1: the attached master's token from the secrets folder.
+  const capability =
+    readCapability() ??
+    // serve/open refuse MG_MASTER themselves (they print the startup token).
+    (['master', 'serve', 'open'].includes(command)
+      ? undefined
+      : await masterCapability(args));
   if (capability !== undefined) {
     await runAgentCommand(args, capability, emit);
+    return;
+  }
+  if (command === 'master') {
+    await runMasterCommand(args, emit);
     return;
   }
   if (command === 'agent')

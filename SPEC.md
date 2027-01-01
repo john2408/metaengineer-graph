@@ -209,6 +209,26 @@ Short, practical Markdown (each under ~80 lines):
   `MG_CAPABILITY_FILE` set, `mg` runs API-only: those commands go to the
   server (`MG_SERVER`, which must be `http://127.0.0.1:<port>`, else the
   running server) and every other command is refused.
+- Attached master: `mg master attach` (the user's own Claude Code, Codex or
+  OpenCode session) asks for a pairing without credentials
+  (`POST /api/agent/<product>/pairing`) and prints a short code; the UI lists
+  the request without the code, and the operator types it to approve (three
+  wrong codes deny it). The server then issues the run's master capability and
+  writes it to `$METAENGINEER_HOME/.secrets/<product>/master-<run>.token`
+  (0600, folders 0700); it is never printed or returned. One master per run:
+  a live master or a pending request refuses another attach until
+  `mg master detach` or expiry. Claude and Codex launches carry a read-deny
+  rule for `.secrets` (escape-tested, `canProtectSecrets`); a run is
+  chat-eligible only when every non-master agent is sandboxed or an enforced
+  read-only reviewer and its harness can protect secrets. Codex runs with a
+  permission profile that has no network, so Codex agents report only through
+  the file path (result.json, the shim) and never receive a capability
+  (`agentApi` / `canHoldCapability`). In the attached master's shell,
+  `MG_MASTER=1` makes `mg` load that token (never printed) and run API-only;
+  `MG_RUN` picks the run when several are attached; token files the server
+  no longer accepts are removed. The startup token is kept in
+  `.secrets/server.token`, not in `.server.json`, so no sandboxed agent can
+  act as the operator.
 - Default port 4410 (`PORT` to override). `npm run dev` (server + Vite with
   HMR) and `npm start` (built).
 - Front end: React + Vite + Mermaid + xterm.js. Plain CSS. Calm, minimal UI:

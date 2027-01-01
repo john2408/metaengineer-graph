@@ -15,30 +15,49 @@ import {
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import { atomicWrite, isMissing, noSymlink } from './files.js';
+import { serverTokenPath, writeSecret } from './secrets.js';
 
 // One app server per storage home. The running server records where it
-// listens so `mg serve`, `mg open` and launch commands find it. The file holds
-// the startup token, so it is written owner-only (atomicWrite uses 0600).
+// listens so `mg serve`, `mg open` and launch commands find it. The record
+// (.server.json) holds no secret: the startup token lives in
+// .secrets/server.token, which every sandboxed launch is denied reading
+// (slice 9b), so an agent cannot act as the operator (e.g. approve its own
+// master pairing). Both files carry the same instance id.
 export interface ServerState {
   pid: number;
   origin: string;
   token: string;
   startedAt: string;
+  instance?: string;
 }
+/** The record without the token, as an agent (no .secrets access) sees it. */
+export type ServerRecord = Omit<ServerState, 'token'>;
 export function serverStatePath(home: string) {
   return join(home, '.server.json');
 }
 export function writeServerState(home: string, state: ServerState) {
-  atomicWrite(serverStatePath(home), `${JSON.stringify(state, null, 2)}\n`);
+  const { token, ...record } = state;
+  const instance = record.instance ?? randomUUID();
+  writeSecret(
+    home,
+    serverTokenPath(home),
+    `${JSON.stringify({ instance, token })}\n`,
+  );
+  atomicWrite(
+    serverStatePath(home),
+    `${JSON.stringify({ ...record, instance }, null, 2)}\n`,
+  );
 }
-function readServerState(home: string): ServerState | undefined {
+function readRecord(
+  home: string,
+): (ServerRecord & { token?: unknown }) | undefined {
   const path = serverStatePath(home);
   try {
     noSymlink(path);
-    const state = JSON.parse(readFileSync(path, 'utf8')) as ServerState;
-    return Number.isInteger(state.pid) &&
-      typeof state.origin === 'string' &&
-      typeof state.token === 'string'
+    const state = JSON.parse(readFileSync(path, 'utf8')) as ServerRecord & {
+      token?: unknown;
+    };
+    return Number.isInteger(state.pid) && typeof state.origin === 'string'
       ? state
       : undefined;
   } catch (error) {
@@ -46,10 +65,78 @@ function readServerState(home: string): ServerState | undefined {
     throw error;
   }
 }
+function readToken(home: string, instance: string | undefined) {
+  const path = serverTokenPath(home);
+  try {
+    noSymlink(path);
+    const value = JSON.parse(readFileSync(path, 'utf8')) as {
+      instance?: unknown;
+      token?: unknown;
+    };
+    return value.instance === instance && typeof value.token === 'string'
+      ? value.token
+      : undefined;
+  } catch (error) {
+    if (isMissing(error) || error instanceof SyntaxError) return undefined;
+    throw error;
+  }
+}
+function readServerState(
+  home: string,
+): (ServerState & { legacy: boolean }) | undefined {
+  const record = readRecord(home);
+  if (!record) return undefined;
+  // A record from before slice 9b may still hold its token inline; the
+  // first CLI that finds that server running moves it (migrateLegacy).
+  if (typeof record.token === 'string')
+    return { ...record, token: record.token, legacy: true };
+  const token = readToken(home, record.instance);
+  return token === undefined ? undefined : { ...record, token, legacy: false };
+}
+/**
+ * Moves a running legacy server's inline token to .secrets/server.token and
+ * rewrites .server.json without it. A server that cannot be migrated is
+ * refused: its token would stay readable by every agent.
+ */
+function migrateLegacy(home: string, state: ServerState) {
+  try {
+    writeServerState(home, state);
+  } catch (error) {
+    throw new Error(
+      `the MetaEngineer Graph server for ${home} (pid ${state.pid}) keeps its startup token in .server.json and it could not be moved to .secrets (${(error as Error).message}); restart the server`,
+    );
+  }
+}
 /** Removes the record only if it still belongs to this server process. */
 export function clearServerState(home: string, pid = process.pid) {
-  if (readServerState(home)?.pid === pid)
+  const record = readRecord(home);
+  if (record?.pid === pid) {
     rmSync(serverStatePath(home), { force: true });
+    if (readToken(home, record.instance) !== undefined)
+      rmSync(serverTokenPath(home), { force: true });
+  }
+}
+/**
+ * The running server's origin without reading the startup token (agent
+ * shells, which must never read .secrets). A live pid whose origin answers
+ * the agent API's missing-capability error counts as this server.
+ */
+export async function findServerOrigin(
+  home: string,
+): Promise<string | undefined> {
+  const record = readRecord(home);
+  if (!record || !alive(record.pid)) return undefined;
+  try {
+    const response = await fetch(`${record.origin}/api/agent/`, {
+      signal: AbortSignal.timeout(2000),
+    });
+    const body = (await response.json().catch(() => ({}))) as {
+      code?: string;
+    };
+    return body.code === 'missing_capability' ? record.origin : undefined;
+  } catch {
+    return undefined;
+  }
 }
 /**
  * Runs `start` holding an exclusive start lock for the home, so two
@@ -208,8 +295,10 @@ export type ServerStatus =
  * same home would run a second launcher.
  */
 export async function serverStatus(home: string): Promise<ServerStatus> {
-  const state = readServerState(home);
-  if (!state || !alive(state.pid)) return { status: 'absent' };
+  const found = readServerState(home);
+  if (!found || !alive(found.pid)) return { status: 'absent' };
+  const { legacy, ...state } = found;
+  let ok = false;
   try {
     const response = await fetch(`${state.origin}/api/info`, {
       headers: {
@@ -219,14 +308,16 @@ export async function serverStatus(home: string): Promise<ServerStatus> {
       signal: AbortSignal.timeout(2000),
     });
     await response.body?.cancel();
-    if (response.ok) return { status: 'running', state };
-    if (response.status === 401) return { status: 'absent' };
+    ok = response.ok;
+    if (!ok && response.status === 401) return { status: 'absent' };
   } catch (error) {
     const code = ((error as Error).cause as NodeJS.ErrnoException | undefined)
       ?.code;
     if (code === 'ECONNREFUSED') return { status: 'absent' };
   }
-  return { status: 'unresponsive', state };
+  if (!ok) return { status: 'unresponsive', state };
+  if (legacy) migrateLegacy(home, state);
+  return { status: 'running', state };
 }
 export function unresponsiveMessage(home: string, state: ServerState) {
   return `the MetaEngineer Graph server for ${home} (pid ${state.pid}, ${state.origin}) is not answering; wait, or stop that process, then retry`;

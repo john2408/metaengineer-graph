@@ -14,15 +14,18 @@ import {
   ANTIGRAVITY_SANDBOX_SETTINGS,
   ANTIGRAVITY_REVIEW_SETTINGS,
 } from '../src/core/harnesses/antigravity.js';
-import { claudeOwnTemp } from '../src/core/harnesses/claude.js';
+import {
+  claudeOwnTemp,
+  claudeReviewSettings,
+} from '../src/core/harnesses/claude.js';
 
 const brief = '--help spaces "quotes"\n$(touch /tmp/never-run)';
 const cwd = '/tmp/worktree';
 const script = fileURLToPath(
   new URL('../bin/mg-fake-harness', import.meta.url),
 );
-const settings =
-  '{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false}}';
+const secretsDir = '/home/example/.secrets';
+const settings = `{"sandbox":{"enabled":true,"autoAllowBashIfSandboxed":true,"allowUnsandboxedCommands":false,"filesystem":{"denyRead":["${secretsDir}"]}},"permissions":{"deny":["Read(/${secretsDir})","Read(/${secretsDir}/**)"]}}`;
 const dirs: string[] = [];
 afterEach(() =>
   dirs
@@ -48,7 +51,14 @@ describe('harness argv', () => {
     for (const model of [undefined, 'example/model']) {
       for (const lastMessageFile of [undefined, '/tmp/last-message']) {
         it(`keeps prompt literal (review=${readOnly}, model=${model}, output=${lastMessageFile})`, () => {
-          const input = { brief, cwd, readOnly, model, lastMessageFile };
+          const input = {
+            brief,
+            cwd,
+            readOnly,
+            model,
+            lastMessageFile,
+            secretsDir,
+          };
           const modelArgs = model ? ['-m', model] : [];
           expect(getHarness('claude').command(input)).toEqual([
             'claude',
@@ -60,7 +70,13 @@ describe('harness argv', () => {
             '',
             '--permission-mode',
             ...(readOnly
-              ? ['plan', '--tools', 'Read,Glob,Grep']
+              ? [
+                  'plan',
+                  '--tools',
+                  'Read,Glob,Grep',
+                  '--settings',
+                  claudeReviewSettings(secretsDir),
+                ]
               : ['acceptEdits', '--settings', settings]),
             ...(model ? ['--model', model] : []),
             '--',
@@ -69,16 +85,10 @@ describe('harness argv', () => {
           expect(getHarness('codex').command(input)).toEqual([
             'codex',
             'exec',
-            '-s',
-            readOnly ? 'read-only' : 'workspace-write',
-            ...(readOnly
-              ? []
-              : [
-                  '-c',
-                  'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-                  '-c',
-                  'sandbox_workspace_write.exclude_slash_tmp=true',
-                ]),
+            '-c',
+            'default_permissions="metaengineer"',
+            '-c',
+            `permissions.metaengineer.filesystem={":root"="read",${readOnly ? '' : '":project_roots"="write",'}"${secretsDir}"="none"}`,
             '-C',
             cwd,
             '--skip-git-repo-check',

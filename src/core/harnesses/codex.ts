@@ -1,5 +1,27 @@
 import { jsonEvents, record, tokenSum } from './types.js';
 import type { HarnessAdapter } from './types.js';
+import { secretsDenyPaths, secretsDir } from '../secrets.js';
+
+const tomlKey = (path: string) => JSON.stringify(path);
+/**
+ * A permission profile (slice 9b) instead of -s: the same boundary as
+ * workspace-write without temp folders (read everything, write the project
+ * root except .git) or read-only, plus "none" for
+ * $METAENGINEER_HOME/.secrets. JSON strings are valid TOML basic strings.
+ */
+export function codexProfileArgs(readOnly: boolean, dir = secretsDir()) {
+  const entries = [
+    '":root"="read"',
+    ...(readOnly ? [] : ['":project_roots"="write"']),
+    ...secretsDenyPaths(dir).map((path) => `${tomlKey(path)}="none"`),
+  ];
+  return [
+    '-c',
+    'default_permissions="metaengineer"',
+    '-c',
+    `permissions.metaengineer.filesystem={${entries.join(',')}}`,
+  ];
+}
 
 export const codex: HarnessAdapter = {
   id: 'codex',
@@ -10,35 +32,43 @@ export const codex: HarnessAdapter = {
     testedOn: '2026-12-16',
     note: 'OS sandbox: workspace-write without temp dirs; read-only for review',
   },
+  // The read-deny profile has no network (accepted 2027-01-01): Codex
+  // workers and reviewers report through result.json and the shim only.
+  agentApi: false,
+  secrets: {
+    canProtectSecrets: true,
+    testedVersion: 'codex-cli 0.163.0',
+    testedOn: '2027-01-01',
+    note: 'permission profile with the secrets folder as none: cat fails with Operation not permitted in implement and review; the profile keeps the workspace-write boundary (write the project root except .git, no temp folders; escape tests re-run); without the rule the same probe read the token',
+  },
   orchestration: {
     // No command-line option verified that removes spawn_agent.
     canOrchestrate: false,
-    localhost: true,
-    // workspace-write already reaches 127.0.0.1 while DNS for other hosts
-    // fails; network_access=true would open every host, so it is not used.
-    localhostArgs: [],
+    // With the slice 9b permission profile the sandbox has no network, so
+    // 127.0.0.1 is refused too; network.enabled=true would open every host
+    // (its domains list was not enforced in the probe), so it is not used.
+    localhost: false,
+    localhostArgs: null,
     disallowedToolsArgs: null,
-    secretsReadable: true,
+    secretsReadable: false,
     testedVersion: 'codex-cli 0.163.0',
-    testedOn: '2026-12-31',
-    note: 'localhost reached in workspace-write without network_access; spawn_agent still ran with --disable multi_agent, multi_agent_v2 (and code_mode_host, which also disabled the shell); exec loads user MCP servers from ~/.codex/config.toml; secrets dir readable (slice 9b)',
+    testedOn: '2027-01-01',
+    note: 'profile without network: 127.0.0.1 not reached (with -s workspace-write it was, 2026-12-31); spawn_agent still ran with --disable multi_agent, multi_agent_v2 (and code_mode_host, which also disabled the shell); exec loads user MCP servers from ~/.codex/config.toml; secrets dir unreadable with the profile',
   },
   versionCommand: ['codex', '--version'],
   // Caller must spawn with stdin ignored: exec appends piped stdin to the prompt.
-  command: ({ brief, cwd, readOnly, model, lastMessageFile }) => [
+  command: ({
+    brief,
+    cwd,
+    readOnly,
+    model,
+    lastMessageFile,
+    secretsDir: dir,
+  }) => [
     'codex',
     'exec',
-    '-s',
-    readOnly ? 'read-only' : 'workspace-write',
-    // workspace-write also allows $TMPDIR and /tmp by default; worktrees never need them.
-    ...(readOnly
-      ? []
-      : [
-          '-c',
-          'sandbox_workspace_write.exclude_tmpdir_env_var=true',
-          '-c',
-          'sandbox_workspace_write.exclude_slash_tmp=true',
-        ]),
+    // No temp folders either: worktrees never need $TMPDIR or /tmp.
+    ...codexProfileArgs(readOnly, dir),
     '-C',
     cwd,
     '--skip-git-repo-check',

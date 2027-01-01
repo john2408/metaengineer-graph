@@ -12,6 +12,11 @@ export interface HarnessRunInput {
    * model, and is allowed in read-only runs.
    */
   lastMessageFile?: string;
+  /**
+   * The folder the launch must not read (plan §2, slice 9b). Defaults to
+   * $METAENGINEER_HOME/.secrets; adapters with a read-deny rule always add it.
+   */
+  secretsDir?: string;
 }
 export interface HarnessParseResult {
   summary?: string;
@@ -60,6 +65,18 @@ export interface OrchestrationRecord {
  * work) or orchestrator (orchestrators and children). See roles.ts.
  */
 export type HarnessRole = 'implementer' | 'reviewer' | 'orchestrator';
+/**
+ * Slice 9b escape test: with the adapter's read-deny rule, can a launch read
+ * a file under $METAENGINEER_HOME/.secrets/? Only a harness that was shown
+ * not to (implement and review runs) can protect an attached master's token.
+ */
+export interface SecretsRecord {
+  /** The escape test could not read the token file, in every launch mode. */
+  canProtectSecrets: boolean;
+  testedVersion: string | null;
+  testedOn: string | null;
+  note: string;
+}
 export interface HarnessAdapter {
   id: string;
   sandbox: SandboxRecord;
@@ -68,6 +85,15 @@ export interface HarnessAdapter {
    * its sandbox and orchestration records allow. No product setting lifts it.
    */
   roles?: readonly HarnessRole[];
+  /** Absent means not verified: the harness cannot protect secrets. */
+  secrets?: SecretsRecord;
+  /**
+   * A launched agent can reach the server's agent API on 127.0.0.1 from its
+   * sandbox. Absent means false: such an agent reports through the file path
+   * (result.json, the mg-worker shim) and the launcher must never hand it a
+   * capability (see canHoldCapability).
+   */
+  agentApi?: boolean;
   /** Absent means not verified: the harness cannot orchestrate. */
   orchestration?: OrchestrationRecord;
   versionCommand?: string[];
@@ -150,4 +176,22 @@ export function orchestrationOf(adapter: HarnessAdapter): OrchestrationRecord {
       note: 'not verified',
     }
   );
+}
+export function secretsOf(adapter: HarnessAdapter): SecretsRecord {
+  return (
+    adapter.secrets ?? {
+      canProtectSecrets: false,
+      testedVersion: null,
+      testedOn: null,
+      note: 'not verified',
+    }
+  );
+}
+/**
+ * Whether the launcher may give an agent of this harness a capability: only
+ * when it can reach the agent API. A capability it cannot use is a secret in
+ * its environment for nothing (slice 9b decision: Codex has no network).
+ */
+export function canHoldCapability(adapter: HarnessAdapter): boolean {
+  return adapter.agentApi === true;
 }
