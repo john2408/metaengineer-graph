@@ -22,6 +22,7 @@ import {
   verifiedWork,
 } from '../core/review.js';
 import type { SwarmRejection } from './terminalPolicy.js';
+import { lessonTick } from '../core/lessons.js';
 import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
@@ -785,6 +786,12 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       try {
         // Queue due reviews and ingest verdicts before this tick's launches.
         reviewTick(dir, graphId, mirror);
+      } catch {
+        /* Retry next tick; launches continue. */
+      }
+      try {
+        // Ingest the lessons of finished rows (result.json, LESSON lines).
+        lessonTick(dir, graphId, mirror);
       } catch {
         /* Retry next tick; launches continue. */
       }

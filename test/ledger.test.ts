@@ -60,13 +60,13 @@ function child(script: string) {
   };
 }
 
-it('creates the ledger with schema v1, WAL and a busy timeout', () => {
+it('creates the ledger at the current schema, WAL and a busy timeout', () => {
   const ledger = track(openLedger(product));
   expect(ledger.path).toBe(join(product, '.mg', 'ledger.db'));
   expect(ledgerPath(product)).toBe(ledger.path);
   expect(existsSync(ledger.path)).toBe(true);
   expect(schemaVersion(ledger)).toBe(SCHEMA_VERSION);
-  expect(SCHEMA_VERSION).toBe(1);
+  expect(SCHEMA_VERSION).toBe(2);
   expect(ledger.db.prepare('PRAGMA journal_mode').get()).toEqual({
     journal_mode: 'wal',
   });
@@ -83,6 +83,10 @@ it('creates the ledger with schema v1, WAL and a busy timeout', () => {
   expect(tables).toEqual([
     'agents',
     'capabilities',
+    'lesson_searches',
+    'lesson_seen',
+    'lesson_sources',
+    'lessons',
     'nonces',
     'runs',
     'verdicts',

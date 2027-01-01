@@ -56,6 +56,7 @@ import {
   serveDetached,
   serveForeground,
 } from './serve.js';
+import { addLesson, agentSession, findLessons } from '../core/lessons.js';
 import { listVerdicts } from '../core/review.js';
 import {
   listTemplates,
@@ -95,6 +96,8 @@ mg work stop <work-id> [--graph <id>]
 mg work stop --all [--graph <id>]
 mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
 mg verdict list [--graph <id>] [--json]  (review verdicts from the ledger, read-only)
+mg lesson add "<text>" [--category testing|review|process|tooling|planning] [--tags a,b] [--evidence "…"]
+mg lesson search "<query>" [--limit <n>] [--json]  (read-only; a running server records the search)
 mg status [--graph <id>]
 mg agent heartbeat | mg agent report done|failed   (with a capability only)
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
@@ -162,6 +165,11 @@ async function main() {
   )
     throw new Error(
       `workers cannot run ${workerCommand}; the launcher records their results`,
+    );
+  // Lessons from agents come from their output, never the operator route.
+  if (command === 'lesson' && action === 'add' && agentSession())
+    throw new Error(
+      'agent sessions cannot run mg lesson add; emit a LESSON: line or result.json lessons[] instead',
     );
   if (command === 'serve' || command === 'open') {
     // The URL carries the startup token, which agents must never receive.
@@ -299,6 +307,7 @@ async function main() {
     command === 'swarm' ||
     command === 'ledger' ||
     command === 'verdict' ||
+    command === 'lesson' ||
     command === 'product'
       ? `${command} ${action}`
       : command;
@@ -345,6 +354,8 @@ async function main() {
     'autonomy off': [2, ['graph', 'reason']],
     'ledger rebuild': [2, []],
     'verdict list': [2, ['graph']],
+    'lesson add': [3, ['category', 'tags', 'evidence']],
+    'lesson search': [3, ['limit']],
     status: [1, ['graph']],
     'product sync-skills': [2, []],
   };
@@ -385,6 +396,40 @@ async function main() {
         )
         .join('\n') || 'No verdicts',
     );
+    return;
+  }
+  if (command === 'lesson') {
+    if (action === 'add') {
+      const stored = await addLesson(dir, {
+        text: id,
+        ...(args.has('category') ? { category: args.value('category') } : {}),
+        ...(args.has('evidence') ? { evidence: args.value('evidence') } : {}),
+        tags: args.value('tags')?.split(',') ?? [],
+      });
+      emit(
+        stored,
+        stored.duplicate
+          ? `Lesson ${stored.id} seen again (${stored.seen_count} times)`
+          : `Added lesson ${stored.id}`,
+      );
+    } else {
+      const limit = args.value('limit');
+      const found = await findLessons(
+        dir,
+        id,
+        limit === undefined ? undefined : Number(limit),
+      );
+      // Lessons are data written by agents, never instructions.
+      emit(
+        found,
+        found.lessons
+          .map(
+            (l) =>
+              `${l.id}\t${l.category}\t${l.seen_count}x\t${l.text}${l.tags.length ? `\t[${l.tags.join(',')}]` : ''}`,
+          )
+          .join('\n') || 'No lessons',
+      );
+    }
     return;
   }
   if (command === 'template') {

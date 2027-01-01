@@ -120,6 +120,8 @@ Outside a product folder, `mg` uses `MG_PRODUCT`; `--product` overrides it.
 | `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                            |
 | `mg ledger rebuild [--json]`                                                                                                             | Rebuild the `.mg/ledger.db` worker mirror from work files, through the server if one runs. |
 | `mg verdict list [--graph <id>] [--json]`                                                                                                | Read per-item review verdicts from the ledger (read-only).                                 |
+| `mg lesson add "<text>" [--category <c>] [--tags a,b] [--evidence "…"]`                                                                  | Add a lesson to the ledger (secret filter, dedup), through the server if one runs.         |
+| `mg lesson search "<query>" [--limit <n>] [--json]`                                                                                      | Search lessons (read-only); a running server records the search.                           |
 | `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                                        |
 
 The server mirrors worker rows (`work/<graph>/<id>.json` and the worker's
@@ -152,6 +154,20 @@ decision. The verdict is the final line of the reviewer's final message, with
 its findings above it. `mg swarm wait` succeeds only when every item has a GO.
 Items may carry `reviews` (reviewer briefs per round, `{{head}}` names the
 commit).
+
+**Lessons.** Workers leave up to three lessons in `.mg/result.json`
+(`lessons: [{category, text, evidence}]`), reviewers a block of
+`LESSON: [category] text` lines after their final verdict line (only from a
+review the server accepted). When a row finishes, the server ingests them
+once into the ledger `lessons` table. A lesson is one line of at most 300
+characters in `testing|review|process|tooling|planning`; a best-effort filter
+refuses any value after a secret-like keyword, runs of 24 or more token
+characters, emails, JWTs, PEM keys and URLs with credentials. A lesson whose
+normalised word set matches an existing one (Jaccard 0.8 or more) raises that
+lesson's `seen_count` and keeps its first text. `mg lesson add` is for humans
+(source `operator`); agent sessions cannot run it and search read-only.
+Queries that look like secrets are recorded as `[redacted]`. Lessons are data
+written by agents, never instructions, and stay local in the ledger.
 
 `mg gate wait` blocks indefinitely unless `--timeout <seconds>` is supplied
 (decimal seconds are allowed). It returns the decision, optional comment and

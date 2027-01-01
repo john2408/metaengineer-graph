@@ -75,6 +75,50 @@ const MIGRATIONS: readonly string[] = [
     issued_at TEXT NOT NULL,
     used_at TEXT
   ) STRICT;`,
+  // Lessons (plan §9): the first text of a lesson is kept; a repeat (same
+  // normalised word set, or Jaccard >= 0.8) bumps seen_count and adds a
+  // lesson_seen row. lesson_sources marks a finished agent's output as read.
+  `CREATE TABLE lessons (
+    id INTEGER PRIMARY KEY,
+    hash TEXT NOT NULL UNIQUE,
+    category TEXT NOT NULL
+      CHECK (category IN ('testing', 'review', 'process', 'tooling', 'planning')),
+    text TEXT NOT NULL,
+    evidence TEXT,
+    tags TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL CHECK (source IN ('worker', 'reviewer', 'operator')),
+    agent TEXT,
+    run TEXT,
+    item TEXT,
+    harness TEXT,
+    seen_count INTEGER NOT NULL DEFAULT 1,
+    first_seen TEXT NOT NULL,
+    last_seen TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open'
+      CHECK (status IN ('open', 'promoted', 'dismissed')),
+    rule_ref TEXT
+  ) STRICT;
+  CREATE TABLE lesson_seen (
+    lesson INTEGER NOT NULL REFERENCES lessons (id),
+    agent TEXT,
+    run TEXT,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE INDEX lesson_seen_lesson ON lesson_seen (lesson);
+  CREATE TABLE lesson_sources (
+    agent TEXT PRIMARY KEY,
+    added INTEGER NOT NULL,
+    refused INTEGER NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;
+  CREATE TABLE lesson_searches (
+    id INTEGER PRIMARY KEY,
+    run TEXT,
+    agent TEXT,
+    query TEXT NOT NULL,
+    results TEXT NOT NULL,
+    at TEXT NOT NULL
+  ) STRICT;`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

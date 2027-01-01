@@ -41,6 +41,7 @@ import { readAutonomy, turnOn, turnOff } from '../core/autonomy.js';
 import { requestStop, stopAll, type WorkRow } from '../core/work.js';
 import { workList, type AgentView, type LedgerFields } from '../core/views.js';
 import type { LedgerMirror } from '../core/mirror.js';
+import { addLessonWith, searchLessonsWith } from '../core/lessons.js';
 
 // An explicit allowlist: new registry internals must never leak to the browser.
 function safeWork(row: WorkRow & Partial<LedgerFields>) {
@@ -293,6 +294,26 @@ export async function api(
         throw new Error('Expected an empty JSON object');
       // The launcher's mirror is the server's only ledger writer.
       json(response, 200, mirror.rebuild(dir));
+    }
+    return;
+  }
+  if (
+    parts[2] === 'lessons' &&
+    (parts.length === 3 || (parts.length === 4 && parts[3] === 'search'))
+  ) {
+    if (method !== 'POST') json(response, 405, { error: 'Method not allowed' });
+    else if (!mirror)
+      json(response, 503, { error: 'No ledger writer in this server' });
+    else {
+      const input = await body(request);
+      // The launcher's mirror is the server's only ledger writer.
+      json(
+        response,
+        200,
+        parts.length === 3
+          ? addLessonWith(mirror, dir, input)
+          : searchLessonsWith(mirror, dir, input),
+      );
     }
     return;
   }

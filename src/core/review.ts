@@ -73,7 +73,7 @@ export function reviewBrief(
 }
 
 /** The reviewer's channel: codex -o writes last.md; others their final message. */
-function verdictSource(dir: string, row: WorkRow) {
+export function verdictSource(dir: string, row: WorkRow) {
   const last = optionalText(workPath(dir, row.graph, row.id, 'last.md'));
   if (last !== undefined) return { ext: 'last.md', text: last };
   const log = optionalText(workPath(dir, row.graph, row.id, 'log')) ?? '';
