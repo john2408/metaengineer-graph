@@ -402,6 +402,13 @@ function lost(
       launchToken: randomBytes(32).toString('hex'),
       result: 'queued',
       retryOf: row.id,
+      // A review retry reviews the same commit in the same worktree; a
+      // fix-round retry continues on the reviewed branch, never a fresh one.
+      ...(row.kind === 'review'
+        ? { reviewOf: row.reviewOf, head: row.head, worktree: row.worktree }
+        : row.fixOf
+          ? { fixOf: row.fixOf, worktree: row.worktree }
+          : {}),
       createdAt: ts,
       tokens: null,
       minutes: null,

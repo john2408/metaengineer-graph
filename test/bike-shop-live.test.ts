@@ -296,7 +296,7 @@ it('FAKE_LESSON records up to three lessons for workers and prints LESSON lines 
   );
   expect(reviewer.status).toBe(0);
   expect(reviewer.stdout).toMatch(
-    /^VERDICT: NO_GO abc1234\na taken slot is accepted\nLESSON: validation Validate input at the API boundary, failing test first\n/,
+    /^a taken slot is accepted\nVERDICT: NO_GO abc1234\nLESSON: validation Validate input at the API boundary, failing test first\n/,
   );
   expect(readdirSync(review)).toEqual([]);
   const lessonOnly = fake(review, lesson, true);

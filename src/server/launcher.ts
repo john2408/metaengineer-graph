@@ -15,6 +15,7 @@ import {
   symlinkedComponent,
   writeJson,
 } from '../core/files.js';
+import { reviewState, reviewTick, verifiedWork } from '../core/review.js';
 import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
@@ -620,10 +621,32 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         if (!state.swarm) continue;
         const items = swarmItems(rows, node);
         if (!items.length || !items.every((i) => i.finished)) continue;
-        const key = `${node}:${items
+        let key = `${node}:${items
           .map((i) => i.current.id)
           .sort()
           .join(',')}`;
+        let delivered = items.filter(
+          (i) => i.current.result === 'delivered',
+        ).length;
+        let failed = items.length - delivered;
+        const reviewer = state.swarm.reviewer;
+        if (reviewer && !failed) {
+          // With a reviewer, done means every item has a GO (as swarm wait);
+          // a rejected item gets its own notice, keyed on the review states.
+          const verified = verifiedWork(dir);
+          const reviews = items
+            .map((i) => ({
+              id: i.current.id,
+              state: reviewState(graph, rows, reviewer, i.current, verified),
+            }))
+            .sort((a, b) => a.id.localeCompare(b.id));
+          if (!reviews.some((r) => r.state === 'failed')) {
+            if (reviews.some((r) => r.state === 'pending')) continue;
+          }
+          key = `${node}:${reviews.map((r) => `${r.id}=${r.state}`).join(',')}`;
+          delivered = reviews.filter((r) => r.state === 'verified').length;
+          failed = reviews.filter((r) => r.state === 'failed').length;
+        }
         if (
           graph.events.some(
             (e) =>
@@ -631,9 +654,6 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
           )
         )
           continue;
-        const delivered = items.filter(
-          (i) => i.current.result === 'delivered',
-        ).length;
         const recipients = notifier.recipients();
         if (!recipients.length) continue;
         // Claim before any PTY write: a crash may lose a notice, never repeat it.
@@ -646,7 +666,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         });
         pending.push({
           node,
-          counts: { delivered, failed: items.length - delivered },
+          counts: { delivered, failed },
           recipients,
         });
       }
@@ -714,6 +734,12 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     // No network fetch, checkout or version process may age the shared snapshot
     // before another graph's signals/reconciliation have been applied.
     for (const { dir, graphId } of reconciled) {
+      try {
+        // Queue due reviews and ingest verdicts before this tick's launches.
+        reviewTick(dir, graphId, mirror);
+      } catch {
+        /* Retry next tick; launches continue. */
+      }
       try {
         for (const row of listWork(dir, graphId).filter(
           (r) => r.result === 'queued',

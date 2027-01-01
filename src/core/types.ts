@@ -64,6 +64,8 @@ export interface Swarm {
   items: string;
   harnesses: string[];
   reviewer?: string;
+  /** Review rounds per item before a human decides (1 to 3, default 3). */
+  rounds?: number;
   max: number;
   branchPrefix: string;
   repo?: string;
@@ -149,7 +151,8 @@ export interface GraphEvent {
     | 'budget'
     | 'stop'
     | 'work'
-    | 'merge';
+    | 'merge'
+    | 'review';
   work?: string;
   item?: string;
   round?: number;
@@ -162,6 +165,8 @@ export interface GraphEvent {
   budget?: Partial<AutonomyBudget>;
   used?: AutonomyUsed;
   reason?: string;
+  /** Review events: the ingested verdict, or rejected when none was bound. */
+  verdict?: 'GO' | 'NO_GO' | 'rejected';
   summary?: string;
   link?: string;
   ok?: boolean;
@@ -285,4 +290,9 @@ export interface WorkRow {
   versionWarning?: string;
   applied?: string;
   commit?: string | null;
+  /** Review rows: the implement row under review and its delivered commit. */
+  reviewOf?: string;
+  head?: string;
+  /** Fix rounds: the NO_GO review whose findings this row addresses. */
+  fixOf?: string;
 }
