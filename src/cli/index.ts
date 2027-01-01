@@ -55,6 +55,7 @@ import {
   serveForeground,
 } from './serve.js';
 import { listVerdicts } from '../core/review.js';
+import { joinSwarm, mergeJoin, throughServer } from '../core/merge.js';
 import {
   listTemplates,
   refreshTemplates,
@@ -81,9 +82,11 @@ mg swarm start <node> [--graph <id>] [--json]
 mg swarm redo <node> --items a,b [--note "…"] [--graph <id>] [--json]
 mg swarm wait <node> [--graph <id>] [--timeout <seconds>] [--json]
 mg swarm collect <node> [--graph <id>] [--json]
+mg swarm join <node> [--graph <id>] [--json]  (integration branch from verified items; the server runs it)
 mg evidence <node> "<summary>" [--link <url-or-path>] [--ok | --fail] [--graph <id>]
 mg mark <node> pending|running|done|failed|skipped [--graph <id>] [--note "…"]
-mg gate open <node> [--graph <id>] [--note "…"]
+mg gate open <node> [--graph <id>] [--note "…"] [--join <n>]
+mg merge <gate> [--graph <id>] [--json]  (fast-forward the local base to the approved join; never pushes)
 mg gate wait <node> [--graph <id>] [--timeout <seconds>]
 mg autonomy show [--graph <id>] [--json]  (also checks for unexpected changes)
 mg autonomy off --reason "…" [--graph <id>]
@@ -115,7 +118,9 @@ async function main() {
   }
   const [command, action, id] = args.words;
   // Invariant 9: refuse worker mutations before any product lookup or side effect.
-  const workerCommand = ['mark', 'evidence', 'example'].includes(command)
+  const workerCommand = ['mark', 'evidence', 'example', 'merge'].includes(
+    command,
+  )
     ? command
     : `${command} ${action}`;
   if (
@@ -139,6 +144,8 @@ async function main() {
       'product init',
       'product sync-skills',
       'ledger rebuild',
+      'swarm join',
+      'merge',
     ].includes(workerCommand)
   )
     throw new Error(
@@ -310,12 +317,14 @@ async function main() {
     ],
     evidence: [3, ['graph', 'link', 'ok', 'fail']],
     mark: [3, ['graph', 'note']],
-    'gate open': [3, ['graph', 'note']],
+    'gate open': [3, ['graph', 'note', 'join']],
     'gate wait': [3, ['graph', 'timeout']],
     'swarm start': [3, ['graph']],
     'swarm redo': [3, ['graph', 'items', 'note']],
     'swarm wait': [3, ['graph', 'timeout']],
     'swarm collect': [3, ['graph']],
+    'swarm join': [3, ['graph']],
+    merge: [2, ['graph']],
     'work check': [2, ['graph']],
     'work list': [2, ['graph']],
     'work stop': [args.has('all') ? 2 : 3, ['graph', 'all']],
@@ -478,6 +487,40 @@ async function main() {
     );
     return;
   }
+  if (command === 'merge') {
+    const gate = action;
+    const route = `graphs/${encodeURIComponent(graphId)}/nodes/${encodeURIComponent(gate)}/merge`;
+    const { record, already } = await throughServer(dir, route, () =>
+      mergeJoin(dir, graphId, gate),
+    );
+    emit(
+      { record, already },
+      `${already ? 'Already merged' : 'Merged'} join ${record.id} (${record.head}) into local ${record.target}; nothing was pushed`,
+    );
+    return;
+  }
+  if (command === 'swarm' && action === 'join') {
+    const route = `graphs/${encodeURIComponent(graphId)}/nodes/${encodeURIComponent(id)}/join`;
+    const record = await throughServer(dir, route, () =>
+      joinSwarm(dir, graphId, id),
+    );
+    emit(
+      record,
+      [
+        ...record.items.map(
+          (i) =>
+            `${i.item}\t${i.result}\t${i.commit ?? '-'}${i.reason ? `\t${i.reason}` : ''}${i.conflicts ? `\t${i.conflicts.join(',')}` : ''}${i.conflictWork ? `\tqueued ${i.conflictWork}` : ''}`,
+        ),
+        `Join ${record.id}: ${record.branch} at ${record.head} on ${record.base} ${record.baseSha}${record.complete ? '' : ' (conflicts: resolution rounds queued; join again after their review)'}`,
+        record.complete
+          ? `Next: mg gate open <gate> --join ${record.id}, approve in the UI, then mg merge <gate>`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
+    return;
+  }
   if (command === 'swarm') {
     if (action === 'start' || action === 'redo') {
       if (action === 'redo' && !args.has('items'))
@@ -596,8 +639,20 @@ async function main() {
       `${action}: ${node.status}${node.note ? ` — ${node.note}` : ''}`,
     );
   } else if (command === 'gate' && action === 'open') {
-    const node = openGate(dir, graphId, id, args.value('note'));
-    emit(node, `${id}: waiting_human`);
+    const join = args.value('join');
+    if (join !== undefined && !/^[1-9]\d*$/.test(join))
+      throw new Error('--join must be a join number');
+    const node = openGate(
+      dir,
+      graphId,
+      id,
+      args.value('note'),
+      join === undefined ? undefined : Number(join),
+    );
+    emit(
+      node,
+      `${id}: waiting_human${node.join ? ` (join ${node.join.id} at ${node.join.head})` : ''}`,
+    );
   } else if (command === 'gate') {
     const decision = await waitGate(
       dir,

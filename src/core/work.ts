@@ -150,6 +150,7 @@ export type WorkInput = Pick<
       | 'reviewOf'
       | 'head'
       | 'fixOf'
+      | 'conflictOf'
     >
   >;
 

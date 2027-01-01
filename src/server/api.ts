@@ -40,6 +40,7 @@ import { readAutonomy, turnOn, turnOff } from '../core/autonomy.js';
 
 import { listWork, requestStop, stopAll, type WorkRow } from '../core/work.js';
 import type { LedgerMirror } from '../core/mirror.js';
+import { joinSwarm, mergeJoin } from '../core/merge.js';
 
 // An explicit allowlist: new registry internals must never leak to the browser.
 function safeWork(row: WorkRow) {
@@ -470,6 +471,27 @@ export async function api(
                 (input.reason as string | undefined) ?? 'Stopped in the app',
                 'ui',
               ),
+        );
+      }
+      return;
+    }
+    if (
+      parts.length === 7 &&
+      parts[4] === 'nodes' &&
+      (parts[6] === 'join' || parts[6] === 'merge')
+    ) {
+      if (method !== 'POST')
+        json(response, 405, { error: 'Method not allowed' });
+      else {
+        if (Object.keys(await body(request)).length)
+          throw new Error('Expected an empty JSON object');
+        // Repository actions are executed here, by the server (plan §2).
+        json(
+          response,
+          200,
+          parts[6] === 'join'
+            ? joinSwarm(dir, parts[3], parts[5])
+            : mergeJoin(dir, parts[3], parts[5]),
         );
       }
       return;

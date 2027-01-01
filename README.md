@@ -120,6 +120,8 @@ Outside a product folder, `mg` uses `MG_PRODUCT`; `--product` overrides it.
 | `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                            |
 | `mg ledger rebuild [--json]`                                                                                                             | Rebuild the `.mg/ledger.db` worker mirror from work files, through the server if one runs. |
 | `mg verdict list [--graph <id>] [--json]`                                                                                                | Read per-item review verdicts from the ledger (read-only).                                 |
+| `mg swarm join <node> [--graph <id>] [--json]`                                                                                           | Integration branch from verified items; conflicts become worker rounds. Server-run.        |
+| `mg merge <gate> [--graph <id>] [--json]`                                                                                                | Fast-forward the local base to the UI-approved join (`--join <n>`). Never pushes.          |
 | `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                                        |
 
 The server mirrors worker rows (`work/<graph>/<id>.json` and the worker's
@@ -189,7 +191,14 @@ A swarm node fans one agent node out into independent items. Each item runs as
 its own short agent run (a worker) on its own branch and worktree. Autonomous
 mode lets the app start those workers for one graph, within budgets you set in
 **Overview**: agents at once, minutes per agent, minutes per run and tokens.
-Humans still decide every gate; swarm commands never merge.
+Humans still decide every gate. `mg swarm join <node>` builds one integration
+branch from the recorded base with only verified items, in items-file order; a
+conflicting item gets a new worker round at the integration head, reviewed like
+any other. Open the merge gate with `mg gate open <gate> --join <n>`, approve it
+in the UI (chat approval never counts for a merge), then `mg merge <gate>`
+fast-forwards the local base branch, only if the base and the integration head
+are still exactly what was approved. Nothing is pushed. Join needs git 2.38 or
+later (`git merge-tree --write-tree`).
 
 ```sh
 mg node set work-items --swarm --items file:swarm-items.json --harnesses codex,claude --max 3

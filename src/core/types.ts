@@ -83,7 +83,20 @@ export interface NodeState {
   note?: string;
   links?: string[];
   decision?: Decision;
+  /** A merge gate opened with --join: the join it approves (see merge.ts). */
+  join?: GateJoin;
   updatedAt: string;
+}
+/** What a merge gate approves: one join's integration head on its base. */
+export interface GateJoin {
+  id: number;
+  node: string;
+  repo: string;
+  branch: string;
+  head: string;
+  base: string;
+  baseSha: string;
+  target: string;
 }
 export type NodePatch = Partial<
   Pick<NodeState, 'owner' | 'agent' | 'role' | 'links' | 'description'>
@@ -152,6 +165,7 @@ export interface GraphEvent {
     | 'stop'
     | 'work'
     | 'merge'
+    | 'join'
     | 'review';
   work?: string;
   item?: string;
@@ -167,6 +181,9 @@ export interface GraphEvent {
   reason?: string;
   /** Review events: the ingested verdict, or rejected when none was bound. */
   verdict?: 'GO' | 'NO_GO' | 'rejected';
+  /** Join and merge events: the join number and the integration head. */
+  join?: number;
+  head?: string;
   summary?: string;
   link?: string;
   ok?: boolean;
@@ -295,4 +312,6 @@ export interface WorkRow {
   head?: string;
   /** Fix rounds: the NO_GO review whose findings this row addresses. */
   fixOf?: string;
+  /** Conflict rounds: the join whose merge of this item conflicted. */
+  conflictOf?: number;
 }

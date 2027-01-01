@@ -17,6 +17,7 @@ import {
   writeJson,
 } from './files.js';
 import { withGraphLock } from './lock.js';
+import { gateJoin } from './merge.js';
 import { validateSwarm } from './swarm.js';
 import { assertNoLiveWork, liveWork } from './work.js';
 import { parseGraph, parseNodes } from './mermaid.js';
@@ -388,6 +389,8 @@ export function openGate(
   graph: string,
   id: string,
   note?: string,
+  /** A merge gate: the join whose integration head this gate approves. */
+  join?: number,
 ) {
   if (note !== undefined) oneLine(note, 'Note');
   return update(
@@ -399,6 +402,9 @@ export function openGate(
         throw new Error(
           'Gate must have a human owner; use mg node set --owner human',
         );
+      // Base and head are read from the join record, never from flags.
+      if (join !== undefined) node.join = gateJoin(dir, graph, join);
+      else delete node.join;
       node.status = 'waiting_human';
       delete node.decision;
       if (note !== undefined) node.note = note;
