@@ -5,7 +5,7 @@ import {
   type ChildProcess,
 } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
-import { basename, resolve } from 'node:path';
+import { basename, delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as sleep } from 'node:timers/promises';
 import {
@@ -82,11 +82,22 @@ interface LauncherOptions {
   mirror?: LedgerMirror;
 }
 // Invariant 9: no product/session metadata or alias of the app token reaches a worker.
+// With a home, its bin (the stable mg that `mg install` writes) comes first on
+// PATH, so a sandboxed worker never needs npx or the network to find mg.
 export function workerEnv(
   id: string,
   startupToken?: string,
   source: NodeJS.ProcessEnv = process.env,
+  home?: string,
 ): NodeJS.ProcessEnv {
+  const path =
+    home === undefined
+      ? {}
+      : {
+          PATH: [join(resolve(home), 'bin'), source.PATH]
+            .filter(Boolean)
+            .join(delimiter),
+        };
   return {
     ...Object.fromEntries(
       Object.entries(source).filter(
@@ -95,6 +106,7 @@ export function workerEnv(
           (startupToken === undefined || value !== startupToken),
       ),
     ),
+    ...path,
     MG_WORK: id,
   };
 }
@@ -491,7 +503,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         getHarness(first.harness, {
           genericHarnesses: loadGenericHarnesses(dir),
         }),
-        workerEnv(id, options.startupToken),
+        workerEnv(id, options.startupToken, process.env, home),
       );
     } catch (error) {
       withGraphLock(dir, graphId, () => {
@@ -512,7 +524,7 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
         const { adapter, readOnly, autonomy } = checked;
         const cwd = worktreeCwd(dir, row.worktree);
         excludeResults(dir, row);
-        const env = workerEnv(id, options.startupToken);
+        const env = workerEnv(id, options.startupToken, process.env, home);
         row.versionWarning = warning;
         if (row.versionWarning)
           appendEvent(dir, graphId, {

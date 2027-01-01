@@ -50,6 +50,17 @@ The [full walkthrough](https://john2408.github.io/metaengineer-graph/guides/bike
 
 Requires **Node 22.13+ (22.x)**, npm, git, and at least one of `claude`, `codex` or `opencode` installed and logged in. To reproduce the demo’s assignments, install both Claude and Codex. The app’s quick buttons type CLI commands into a shell; install and authenticate those CLIs separately.
 
+Install from a GitHub release. Releases after 1.2.0 attach `metaengineer-graph-<version>.tgz` with the built server and web app; nothing is published to npm. Set `V` to the release you want (your plugin's version):
+
+```sh
+V=1.3.0
+npx -y --package "https://github.com/john2408/metaengineer-graph/releases/download/v$V/metaengineer-graph-$V.tgz" mg install
+export PATH="$HOME/metaengineer/bin:$PATH"   # $METAENGINEER_HOME/bin
+mg serve   # or: mg open, to open the app in your browser
+```
+
+`mg install` copies the package to `$METAENGINEER_HOME/lib` and writes a stable `mg` to `$METAENGINEER_HOME/bin`, which the server puts first on every worker's `PATH`: no global install, no npm account. Run it again from a newer release to update; an interrupted run keeps the previous `mg`, and a running server keeps its copy until you stop it and run `mg serve` again. Old copies stay until `mg install --prune` (no server running). Or build from a checkout:
+
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git
 cd metaengineer-graph
@@ -57,7 +68,7 @@ npm ci && npm run build
 bin/mg serve   # or: bin/mg open, to open the app in your browser
 ```
 
-Open the printed **tokenised URL**. `mg serve` starts the app server for `$METAENGINEER_HOME`, or prints the URL of the one already running there; `--detach` runs it in the background and `mg open [graph]` opens the browser. The default address is `127.0.0.1:4410`; `--port 4411` changes the port, and `--port 0` selects a free one. `npm start` still runs the build in the foreground. On macOS the install script prepares node-pty’s prebuilt helper. Linux source builds need Python 3, make and a C++ compiler.
+Open the printed **tokenised URL**. `mg serve` starts the app server for `$METAENGINEER_HOME`, or prints the URL of the one already running there; `--detach` runs it in the background and `mg open [graph]` opens the browser. The default address is `127.0.0.1:4410`; `--port 4411` changes the port, and `--port 0` selects a free one. `npm start` still runs the build in the foreground. `node-pty` is optional: on macOS the install script prepares its prebuilt helper; Linux source builds need Python 3, make and a C++ compiler. Without it everything but terminal sessions works, and starting a session says why it cannot.
 
 Try the demo: `mg example` (or `bin/mg example` from this checkout), then select **Bike shop demo** in the app. Or click **Open the bike-shop example** on the home screen.
 
@@ -65,7 +76,7 @@ Choose **New product**, connect its repositories and write the product rules. Op
 
 ## Agent plugins
 
-Install the skills as a plugin in Claude Code, Codex or OpenCode. The skills need the `mg` CLI; until a release package exists, install it from a checkout with `npm ci && npm run build && npm link` (Node 22.13+, see [Quick start](#quick-start)). OpenCode needs 1.18.29+ or 2.x.
+Install the skills as a plugin in Claude Code, Codex or OpenCode. The skills need the `mg` CLI; install it from a GitHub release with `mg install` (see [Quick start](#quick-start)), or from a checkout with `npm ci && npm run build && npm link` (Node 22.13+). OpenCode needs 1.18.29+ or 2.x.
 
 | Client      | Install                                                                                                                                |
 | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |

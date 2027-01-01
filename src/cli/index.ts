@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { existsSync, lstatSync, readFileSync, readdirSync } from 'node:fs';
-import { basename, dirname, resolve } from 'node:path';
+import { basename, delimiter, dirname, resolve } from 'node:path';
 import {
   createGraph,
   addEvidence,
@@ -56,6 +56,7 @@ import {
   serveDetached,
   serveForeground,
 } from './serve.js';
+import { install, packageVersion, prune } from './install.js';
 import {
   listTemplates,
   refreshTemplates,
@@ -66,6 +67,8 @@ const help = `MetaEngineer Graph — mg
 
 Run inside a product, or use --product <dir>. Add --json for structured output.
 
+mg install [--prune]               (write a stable mg to $METAENGINEER_HOME/bin; --prune: remove old copies, no server running)
+mg --version
 mg serve [--port <n>] [--detach]   (start or find the app server; prints its URL)
 mg open [graph]                    (start the server if needed and open the app)
 mg graph list
@@ -112,7 +115,12 @@ Swarm wait exits: 0 all delivered, 5 failed/stopped, 4 timeout.
 `;
 
 async function main() {
-  const args = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  if (argv.length === 1 && ['--version', '-v'].includes(argv[0])) {
+    console.log(packageVersion());
+    return;
+  }
+  const args = parseArgs(argv);
   if (args.has('help') || !args.words.length) {
     console.log(help);
     return;
@@ -132,7 +140,9 @@ async function main() {
       'mg agent needs a capability (MG_CAPABILITY or MG_CAPABILITY_FILE) from the server',
     );
   // Invariant 9: refuse worker mutations before any product lookup or side effect.
-  const workerCommand = ['mark', 'evidence', 'example'].includes(command)
+  const workerCommand = ['mark', 'evidence', 'example', 'install'].includes(
+    command,
+  )
     ? command
     : `${command} ${action}`;
   if (
@@ -141,6 +151,7 @@ async function main() {
       'mark',
       'evidence',
       'example',
+      'install',
       'gate open',
       'gate wait',
       'graph write',
@@ -207,6 +218,36 @@ async function main() {
       opened
         ? `Opened MetaEngineer Graph (${status}, pid ${state.pid})`
         : `MetaEngineer Graph ${status} (pid ${state.pid}): ${url}`,
+    );
+    return;
+  }
+  if (command === 'install') {
+    args.check(1, ['prune']);
+    const home = homeDir();
+    if (args.has('prune')) {
+      const pruned = await prune(home);
+      emit(
+        pruned,
+        `Removed ${pruned.removed.length} old copies; kept ${pruned.kept.length}.`,
+      );
+      return;
+    }
+    const result = await install(home);
+    const bin = dirname(result.shim);
+    const onPath = (process.env.PATH ?? '').split(delimiter).includes(bin);
+    emit(
+      { ...result, onPath },
+      [
+        `Installed mg ${result.version}: ${result.shim}`,
+        ...(onPath
+          ? []
+          : [`Add it to your PATH: export PATH="${bin}${delimiter}$PATH"`]),
+        ...(result.restart
+          ? [
+              `A server (pid ${result.restart.pid}) still runs the previous copy: stop it and run mg serve to use ${result.version}. Old copies stay until mg install --prune.`,
+            ]
+          : []),
+      ].join('\n'),
     );
     return;
   }

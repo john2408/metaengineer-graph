@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { createApp } from './app.js';
 import { homeDir } from '../core/products.js';
 import {
@@ -30,6 +31,8 @@ const started = await withStartLock(home, async () => {
     origin: app.origin,
     token: app.token,
     startedAt: new Date().toISOString(),
+    // mg install reports when the server runs another copy than the shim.
+    root: fileURLToPath(new URL('../../', import.meta.url)),
   });
   return { app };
 });

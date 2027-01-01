@@ -24,6 +24,8 @@ export interface ServerState {
   origin: string;
   token: string;
   startedAt: string;
+  /** The package directory the server runs from (mg install keeps it). */
+  root?: string;
 }
 export function serverStatePath(home: string) {
   return join(home, '.server.json');
@@ -46,6 +48,11 @@ function readServerState(home: string): ServerState | undefined {
     throw error;
   }
 }
+/** The recorded server if its process is still alive (no request made). */
+export function liveServerState(home: string) {
+  const state = readServerState(home);
+  return state && alive(state.pid) ? state : undefined;
+}
 /** Removes the record only if it still belongs to this server process. */
 export function clearServerState(home: string, pid = process.pid) {
   if (readServerState(home)?.pid === pid)
@@ -62,7 +69,24 @@ export async function withStartLock<T>(
   timeoutMs = 30_000,
 ): Promise<T> {
   mkdirSync(home, { recursive: true });
-  const path = join(home, '.server.lock');
+  return withFileLock(
+    join(home, '.server.lock'),
+    start,
+    timeoutMs,
+    'another server start',
+  );
+}
+/**
+ * Runs `run` holding an O_EXCL lock file that records this pid. A lock whose
+ * pid is dead (or that stayed empty for 5 s) is taken over; a live one is
+ * waited for until the timeout.
+ */
+export async function withFileLock<T>(
+  path: string,
+  run: () => Promise<T>,
+  timeoutMs: number,
+  holder: string,
+): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     let fd: number | undefined;
@@ -82,7 +106,7 @@ export async function withStartLock<T>(
         closeSync(fd);
       }
       try {
-        return await start();
+        return await run();
       } finally {
         if (lockOwner(path) === process.pid) rmSync(path, { force: true });
       }
@@ -99,8 +123,7 @@ export async function withStartLock<T>(
       takeOverStaleLock(path, seen);
       continue;
     }
-    if (Date.now() > deadline)
-      throw new Error(`another server start holds ${path}`);
+    if (Date.now() > deadline) throw new Error(`${holder} holds ${path}`);
     await new Promise((done) => setTimeout(done, 100));
   }
 }
