@@ -85,6 +85,7 @@ export function readGraph(dir: string, id: string): Graph {
     updatedAt,
     ...(meta.archivedAt ? { archivedAt: meta.archivedAt } : {}),
     ...(meta.autonomy !== undefined ? { autonomy: meta.autonomy } : {}),
+    ...(meta.parent !== undefined ? { parent: meta.parent } : {}),
     mermaid,
     labels,
     events: readEvents(dir, id),
@@ -157,9 +158,15 @@ export function writeGraph(dir: string, id: string, mermaid: string): Graph {
 function writeGraphUnlocked(dir: string, id: string, mermaid: string): Graph {
   readFileSync(graphPath(dir, id, 'mmd'), 'utf8');
   const metaPath = graphPath(dir, id, 'json');
-  if (existsSync(metaPath) && readJson<GraphMeta>(metaPath).autonomy?.on)
+  const current = existsSync(metaPath) ? readJson<GraphMeta>(metaPath) : {};
+  if ((current as Partial<GraphMeta>).autonomy?.on)
     throw new Error(
       'Autonomy is on; turn it off before changing the graph structure',
+    );
+  // Child sub-graphs come only from their template (plan §4, D8).
+  if ((current as Partial<GraphMeta>).parent)
+    throw new Error(
+      'This is a child sub-graph generated from a template; its structure is fixed',
     );
   parseNodes(mermaid);
   atomicWrite(

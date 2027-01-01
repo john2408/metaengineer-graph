@@ -230,6 +230,33 @@ Short, practical Markdown (each under ~80 lines):
   with a live pid are adopted with their deadline; dead ones are ended.
   product.json `orchestration` (`maxTurns` 40, `debounceSeconds` 30,
   `idleMinutes` 10) overrides the defaults.
+- Child orchestrators (slice 11, D8): a child is spawned only from a fixed
+  child template (`templates/child/<id>.json`, built-in ids cannot be
+  shadowed by `<product>/templates/child/`) over items of an agent-owned,
+  unfinished swarm node of the run graph (`mg agent spawn --role child
+  --template implement-review-verify --node <n> --items a,b`). Its sub-graph
+  `<graph>-child-<agent hex>` (one `implement → review → verify` chain per
+  item) is an ordinary `.mmd` + `.json` graph with a `parent` link (graph,
+  node, run, agent, template, items, budget); the parent node lists it in
+  `links`, and its structure cannot be rewritten. Core spawn refuses a
+  child without a template, the launcher fails a child row without its
+  sub-graph, and autonomy cannot be turned on or off on a sub-graph (it
+  inherits the run graph's). An item belongs to one
+  live or finished child at a time. The child is a row of the same run, so
+  it launches only while the run graph's autonomy is on, and its budget is
+  carved from the orchestrator's remainder. A child's `status`, `mark` and
+  `evidence` default to its own sub-graph (the only other graph it may name
+  is the run graph). Each supervisor tick rolls children up to the parent
+  node: each terminal state (done, failed, or blocked: the child ended with
+  an unfinished sub-graph) is recorded once as evidence linking
+  `graphs/<sub-graph>.mmd`; the node is marked failed when a child failed and
+  done when all linked children are done and cover all of its items. Trigger
+  rule: on a ready swarm node (all predecessors done), more than
+  `childAfter` (3) items not picked up, or items released by an approved gate
+  not picked up within `childAfterMinutes` (5) (product.json
+  `orchestration`); the orchestrator's `status` lists the triggers and a
+  firing trigger wakes its next turn. `mg graph children <graph>` lists the
+  linked children read-only.
 - Default port 4410 (`PORT` to override). `npm run dev` (server + Vite with
   HMR) and `npm start` (built).
 - Front end: React + Vite + Mermaid + xterm.js. Plain CSS. Calm, minimal UI:

@@ -41,6 +41,9 @@ export interface Product {
     maxTurns?: number;
     debounceSeconds?: number;
     idleMinutes?: number;
+    /** Child trigger rule (slice 11); defaults in CHILD_DEFAULTS. */
+    childAfter?: number;
+    childAfterMinutes?: number;
   };
 }
 export interface ProductSummary extends Product {
@@ -127,6 +130,24 @@ export interface GraphMeta {
   /** Hidden from Graph Sessions with its sessions; Restore brings both back. */
   archivedAt?: string;
   autonomy?: Autonomy;
+  /** Set on a child orchestrator's sub-graph: its parent node (slice 11). */
+  parent?: ChildLink;
+}
+/**
+ * A child sub-graph's link to the approved node it works on. The child
+ * inherits the run's autonomy and a budget carved from its parent.
+ */
+export interface ChildLink {
+  graph: string;
+  node: string;
+  run: string;
+  /** The child orchestrator's agent id, and the orchestrator that started it. */
+  agent: string;
+  parentAgent: string;
+  template: string;
+  items: string[];
+  budget: number | null;
+  createdAt: string;
 }
 export interface Graph extends GraphMeta {
   mermaid: string;

@@ -18,7 +18,12 @@ import {
 } from '../src/server/hierarchyLauncher.js';
 import { workerEnv } from '../src/server/launcher.js';
 import { createProduct } from '../src/core/products.js';
-import { createGraph, readGraph, writeGraph } from '../src/core/graphs.js';
+import {
+  createGraph,
+  readGraph,
+  setNode,
+  writeGraph,
+} from '../src/core/graphs.js';
 import { turnOff, turnOn } from '../src/core/autonomy.js';
 import { type Ledger, openLedger } from '../src/core/ledger.js';
 import {
@@ -42,6 +47,7 @@ import {
 } from '../src/core/hierarchy.js';
 import { processStartTime, reserveWork, workPath } from '../src/core/work.js';
 import { writeJson } from '../src/core/files.js';
+import { spawnChild } from '../src/core/children.js';
 import { fixture } from './helpers.js';
 
 /** Files under `root` that contain a capability token (symlinks skipped). */
@@ -150,6 +156,34 @@ async function post(token: string, action: string, body: unknown) {
 const spawnVia = (token: string, role: string, extra: object = {}) =>
   post(token, 'spawn', { role, harness: 'fake', ...extra });
 const agentRow = (id: string) => getAgent(ledger.db, id)!;
+/** Children come only from a template over a swarm node's items (slice 11). */
+function swarmBuild(ids = ['a', 'b']) {
+  writeJson(
+    join(dir, 'items.json'),
+    ids.map((id) => ({ id, title: id, brief: id })),
+  );
+  setNode(dir, 'task', 'build', {
+    swarm: { items: 'file:items.json', harnesses: ['fake'] },
+  });
+}
+const childTemplate = (items: string[], node = 'build') => ({
+  template: 'implement-review-verify',
+  node,
+  items,
+});
+/** A queued child with its template sub-graph, through the core path. */
+const templateChild = (
+  parent: Capability,
+  items: string[],
+  extra: { budget?: number } = {},
+) =>
+  spawnChild(
+    ledger,
+    dir,
+    parent,
+    { harness: 'fake', ...childTemplate(items), ...extra },
+    getHarness,
+  ).agent;
 
 it('spawn allow/deny matrix follows the caller role and depth', async () => {
   await start({ intervalMs: 3_600_000 });
@@ -170,7 +204,11 @@ it('spawn allow/deny matrix follows the caller role and depth', async () => {
 
   const o = cap('orchestrator', orch.body.id as string).token;
   expect((await spawnVia(o, 'orchestrator')).body.code).toBe('op_denied');
-  const child = await spawnVia(o, 'child', { budget: 3000 });
+  swarmBuild();
+  const child = await spawnVia(o, 'child', {
+    budget: 3000,
+    ...childTemplate(['a']),
+  });
   expect(child.status).toBe(200);
   expect((await spawnVia(o, 'worker', { budget: 1000 })).status).toBe(200);
 
@@ -273,13 +311,13 @@ it('carves budgets from the parent and never grows the run total', () => {
       getHarness,
     ),
   ).toThrow(/exceeds the 4000 tokens/);
+  // D8: a child only from a template sub-graph.
+  expect(() =>
+    spawnAgent(ledger, o, { role: 'child', harness: 'fake' }, getHarness),
+  ).toThrow(/only from a template sub-graph/);
   // Default share: half of what the parent has left.
-  const child = spawnAgent(
-    ledger,
-    o,
-    { role: 'child', harness: 'fake' },
-    getHarness,
-  );
+  swarmBuild();
+  const child = templateChild(o, ['a']);
   expect(child.budget).toBe(2000);
   // Own use counts too.
   ledger.write((db) =>

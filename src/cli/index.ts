@@ -33,6 +33,7 @@ import type {
 import { checkAutonomy, readAutonomy, turnOff } from '../core/autonomy.js';
 import { parseArgs } from './args.js';
 import { readCapability, runAgentCommand } from './agentClient.js';
+import { listChildren } from '../core/children.js';
 import { checkWork } from '../core/supervise.js';
 import {
   startSwarm,
@@ -71,6 +72,7 @@ mg graph list
 mg graph new <id> --title "<title>" [--kind work|architecture] [--description "…"]
 mg graph write <id> [--file <path> | stdin]
 mg graph show <id>
+mg graph children <id> [--json]   (child orchestrators' linked sub-graphs, read-only)
 mg graph use <id>
 mg template list
 mg template save <graph> [--id <id>] [--to product|repo:<name>]
@@ -95,6 +97,7 @@ mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the se
 mg status [--graph <id>]
 mg agent heartbeat | mg agent report done|failed   (with a capability only)
 mg agent spawn --role orchestrator|child|worker [--harness <id>] [--model <m>] [--brief "…"] [--budget <tokens>] [--node <n>] [--item <i>] [--repo <name>]
+mg agent spawn --role child --template <name> --node <n> --items <a,b,…> [--harness <id>] [--budget <tokens>]
                                    (with a capability only; queues the agent below you)
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
 mg product init <id> --add-repo <name>=<path> [--add-repo …]
@@ -302,6 +305,7 @@ async function main() {
     'graph new': [3, ['title', 'kind', 'description']],
     'graph write': [3, ['file']],
     'graph show': [3, []],
+    'graph children': [3, []],
     'graph use': [3, []],
     'node set': [
       3,
@@ -419,6 +423,19 @@ async function main() {
         emit(
           graph,
           `${graph.title}\n${graph.description}\n\n${graph.mermaid}\n${JSON.stringify(graph.nodes, null, 2)}`,
+        );
+        return;
+      }
+      case 'children': {
+        const children = listChildren(dir, id);
+        emit(
+          children,
+          children
+            .map(
+              (c) =>
+                `${c.graph}\t${c.node}\t${c.status}\t${c.steps.done}/${c.steps.total}\t${c.agent}${c.agentStatus ? ` (${c.agentStatus})` : ''}\t${c.template}\t${c.items.join(',')}`,
+            )
+            .join('\n') || 'No child graphs',
         );
         return;
       }

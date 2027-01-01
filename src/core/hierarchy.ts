@@ -187,6 +187,12 @@ export interface SpawnInput {
   item?: string;
   /** Workers: the product repository for their worktree (default: first). */
   repo?: string;
+  /**
+   * Children: the child template their sub-graph is generated from. Set
+   * only by spawnChild (core/children.ts), which writes that sub-graph; the
+   * launcher refuses a child without one (plan §4, D8).
+   */
+  template?: string;
 }
 
 /**
@@ -220,6 +226,12 @@ export function spawnAgent(
       403,
       'spawn_refused',
       `A ${caller.role} cannot start a ${role} (master → orchestrator → child → worker)`,
+    );
+  if (role === 'child' && !input.template)
+    throw new SpawnError(
+      400,
+      'template_required',
+      'A child orchestrator comes only from a template sub-graph (mg agent spawn --role child --template <name> --node <n> --items <a,b>)',
     );
   let adapter: HarnessAdapter;
   try {

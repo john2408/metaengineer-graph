@@ -13,6 +13,12 @@ import {
   verifyCapability,
   type Capability,
 } from '../core/capabilities.js';
+import {
+  childGraphOf,
+  childThresholds,
+  childTriggers,
+  spawnChild,
+} from '../core/children.js';
 import { addEvidence, markNode, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
 import {
@@ -167,10 +173,12 @@ export function createAgentApi(home: string) {
     ledger: Ledger,
     cap: Capability,
     input: Record<string, unknown>,
+    /** The run graph, or a child's own sub-graph (slice 11). */
+    target = cap.graph,
   ): unknown {
     switch (action) {
       case 'status': {
-        const graph = readGraph(dir, cap.graph);
+        const graph = readGraph(dir, target);
         return {
           capability: {
             role: cap.role,
@@ -180,9 +188,21 @@ export function createAgentApi(home: string) {
             ops: cap.ops,
             expiresAt: cap.expiresAt,
           },
-          id: cap.graph,
+          id: target,
           title: graph.title,
           nodes: graph.nodes,
+          ...(graph.parent ? { parent: graph.parent } : {}),
+          // The trigger rule, so an orchestrator knows when a child helps.
+          ...(cap.role === 'orchestrator' && target === cap.graph
+            ? {
+                childTriggers: childTriggers(
+                  dir,
+                  graph,
+                  ledger.db,
+                  childThresholds(readProduct(dir)),
+                ),
+              }
+            : {}),
           // The run's agent tree, so an orchestrator turn can resume from it.
           agents: listAgents(ledger.db, cap.run).map((a) => ({
             id: a.id,
@@ -214,7 +234,49 @@ export function createAgentApi(home: string) {
           repo = optional(input, 'repo');
         // A worker's repository must be one of the product's.
         if (repo !== undefined) linkedRepo(dir, repo);
+        const resolve = (id: string) =>
+          getHarness(id, { genericHarnesses: loadGenericHarnesses(dir) });
         try {
+          if (input.role === 'child') {
+            // D8: a child only from a template over items of a node.
+            const items =
+              typeof input.items === 'string'
+                ? input.items.split(',').filter(Boolean)
+                : input.items;
+            if (
+              !Array.isArray(items) ||
+              !items.every((i) => typeof i === 'string')
+            )
+              throw new AgentError(
+                400,
+                'invalid_request',
+                'items must be a list of item ids',
+              );
+            const { agent: row, graph } = spawnChild(
+              ledger,
+              dir,
+              cap,
+              {
+                harness: required(input, 'harness'),
+                template: required(input, 'template'),
+                node: required(input, 'node'),
+                items: items as string[],
+                ...(model !== undefined ? { model } : {}),
+                ...(brief !== undefined ? { brief } : {}),
+                ...(budget !== undefined ? { budget } : {}),
+              },
+              resolve,
+            );
+            return {
+              id: row.id,
+              parent: row.parent_id,
+              role: row.role,
+              harness: row.harness,
+              status: row.status,
+              budget: row.budget,
+              graph,
+            };
+          }
           const row = spawnAgent(
             ledger,
             cap,
@@ -228,8 +290,7 @@ export function createAgentApi(home: string) {
               ...(item !== undefined ? { item } : {}),
               ...(repo !== undefined ? { repo } : {}),
             },
-            (id) =>
-              getHarness(id, { genericHarnesses: loadGenericHarnesses(dir) }),
+            resolve,
           );
           return {
             id: row.id,
@@ -248,7 +309,7 @@ export function createAgentApi(home: string) {
       case 'mark':
         return markNode(
           dir,
-          cap.graph,
+          target,
           required(input, 'node'),
           required(input, 'status') as MarkStatus,
           optional(input, 'note'),
@@ -260,7 +321,7 @@ export function createAgentApi(home: string) {
         const link = optional(input, 'link');
         return addEvidence(
           dir,
-          cap.graph,
+          target,
           required(input, 'node'),
           required(input, 'summary'),
           {
@@ -439,9 +500,18 @@ export function createAgentApi(home: string) {
           );
         op = `agent.spawn.${input.role}`;
       }
+      // A child works on its own sub-graph: the default for it, and the one
+      // graph besides the run graph it may name. Nothing else widens.
+      const dir = productDir(home, product);
+      const sub =
+        known.capability.role === 'child' &&
+        ['status', 'mark', 'evidence'].includes(action)
+          ? childGraphOf(dir, known.capability.agent, known.capability.graph)
+          : undefined;
+      const onSub = sub !== undefined && (graph === undefined || graph === sub);
       const verified = verifyCapability(ledger, token, {
         op,
-        scope: graph === undefined ? {} : { graph },
+        scope: graph === undefined || onSub ? {} : { graph },
       });
       if (!verified.ok)
         throw new AgentError(
@@ -458,10 +528,11 @@ export function createAgentApi(home: string) {
         200,
         perform(
           action as Action,
-          productDir(home, product),
+          dir,
           ledger,
           verified.capability,
           input,
+          onSub ? sub : verified.capability.graph,
         ),
       );
     } catch (error) {

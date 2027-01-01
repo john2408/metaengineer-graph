@@ -1,0 +1,9 @@
+{
+  "title": "Implement, review, verify",
+  "description": "Per item: implement, independent review, then verify the result.",
+  "steps": [
+    { "id": "implement", "label": "Implement" },
+    { "id": "review", "label": "Independent review" },
+    { "id": "verify", "label": "Verify" }
+  ]
+}

@@ -172,6 +172,22 @@ async function orchestrate(arg) {
       ...(spawn[3] ? { budget: Number(spawn[3]) } : {}),
       brief: (spawn[4] ?? '').replaceAll('\\n', '\n'),
     });
+  } else if (op === 'spawn-child') {
+    // spawn-child <harness> <template> <node> <a,b> [budget=N] [brief]
+    const child =
+      /^(\S+)\s+(\S+)\s+(\S+)\s+(\S+)(?:\s+budget=(\d+))?(?:\s+(.*))?$/.exec(
+        rest,
+      );
+    if (!child) throw new Error('expected harness, template, node and items');
+    await agentApi('spawn', {
+      role: 'child',
+      harness: child[1],
+      template: child[2],
+      node: child[3],
+      items: child[4].split(','),
+      ...(child[5] ? { budget: Number(child[5]) } : {}),
+      brief: (child[6] ?? '').replaceAll('\\n', '\n'),
+    });
   } else if (op === 'mark') {
     const [node, status] = rest.split(/\s+/);
     await agentApi('mark', { node, status });

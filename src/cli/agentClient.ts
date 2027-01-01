@@ -59,7 +59,18 @@ const SUPPORTED: Record<string, [number, string[]]> = {
   'agent report': [3, []],
   'agent spawn': [
     2,
-    ['role', 'harness', 'model', 'brief', 'budget', 'node', 'item', 'repo'],
+    [
+      'role',
+      'harness',
+      'model',
+      'brief',
+      'budget',
+      'node',
+      'item',
+      'repo',
+      'template',
+      'items',
+    ],
   ],
 };
 
@@ -217,13 +228,23 @@ export async function runAgentCommand(
       harness: args.value('harness') ?? 'claude',
       ...(budget !== undefined ? { budget: Number(budget) } : {}),
     };
-    for (const option of ['model', 'brief', 'node', 'item', 'repo'])
+    for (const option of ['model', 'brief', 'node', 'item', 'repo', 'template'])
       if (args.has(option)) body[option] = args.value(option);
+    // A child comes only from a template over items of a node (D8).
+    if (role === 'child' && (!args.has('template') || !args.has('items')))
+      throw new Error(
+        'mg agent spawn --role child needs --template <name> --node <node> --items <a,b,…>',
+      );
+    if (args.has('items'))
+      body.items = (args.value('items') ?? '')
+        .split(',')
+        .map((item) => item.trim())
+        .filter(Boolean);
     // Queues a row only; the server's launcher starts it.
     const queued = await call(token, product, 'spawn', body);
     emit(
       queued,
-      `queued ${String(queued.role)} ${String(queued.id)} (${String(queued.harness)}${queued.budget === null ? '' : `, budget ${String(queued.budget)} tokens`})`,
+      `queued ${String(queued.role)} ${String(queued.id)} (${String(queued.harness)}${queued.budget === null ? '' : `, budget ${String(queued.budget)} tokens`})${queued.graph ? `, sub-graph ${String(queued.graph)}` : ''}`,
     );
   } else {
     if (id !== 'done' && id !== 'failed')

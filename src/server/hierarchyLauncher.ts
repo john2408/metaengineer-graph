@@ -32,6 +32,12 @@ import {
   revokeCapability,
   type Role,
 } from '../core/capabilities.js';
+import {
+  childGraphOf,
+  childThresholds,
+  childTriggers,
+  rollUpChildren,
+} from '../core/children.js';
 import { safePath } from '../core/files.js';
 import { readGraph, save } from '../core/graphs.js';
 import { withGraphLock } from '../core/lock.js';
@@ -373,6 +379,9 @@ export function createHierarchyLauncher(
       throw new Error(`Harness ${adapter.id} cannot orchestrate`);
     if (!adapter.sandbox.sandboxed)
       throw new Error(`Harness ${adapter.id} is not sandboxed`);
+    // D8: a child runs only on its template sub-graph.
+    if (row.role === 'child' && !childGraphOf(dir, row.id, graphId))
+      throw new Error('child has no template sub-graph');
     const root = agentDir(dir, row.id);
     mkdirSync(root, { recursive: true });
     // Workers change code in their own worktree; orchestrators and children
@@ -488,8 +497,15 @@ export function createHierarchyLauncher(
   }
 
   async function superviseProduct(dir: string, ledger: Ledger) {
-    const turn = turnSettings(readProduct(dir), overrides);
+    const product = readProduct(dir);
+    const turn = turnSettings(product, overrides);
     chargePending(ledger, dir);
+    try {
+      // Child sub-graphs roll up to their parent nodes (slice 11).
+      rollUpChildren(ledger, dir);
+    } catch {
+      /* Retried next tick. */
+    }
     const rows = ledger.db
       .prepare(
         `SELECT a.*, r.graph AS run_graph, r.status AS run_status, r.ended_at AS run_ended
@@ -560,7 +576,22 @@ export function createHierarchyLauncher(
         const graph = readGraph(dir, row.run_graph);
         // Launch only while the human has autonomy on for the run graph.
         if (!graph.autonomy?.on || graph.archivedAt) continue;
-        const signature = turnSignature(ledger.db, row, graph.events);
+        let signature = turnSignature(ledger.db, row, graph.events);
+        if (row.role === 'orchestrator') {
+          // A firing child trigger wakes the orchestrator (slice 11).
+          const triggers = childTriggers(
+            dir,
+            graph,
+            ledger.db,
+            childThresholds(product),
+            now,
+          );
+          if (triggers.length)
+            signature = JSON.stringify([
+              signature,
+              triggers.map((t) => `${t.node}:${t.reason}:${t.items.join(',')}`),
+            ]);
+        }
         if (row.status === 'waiting') {
           const decision = nextTurn(
             row,

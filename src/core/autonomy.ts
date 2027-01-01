@@ -63,6 +63,10 @@ export function turnOn(
     const graph = readGraph(dir, id);
     if (graph.archivedAt)
       throw new Error('Cannot enable autonomy on an archived graph');
+    if (graph.parent)
+      throw new Error(
+        `${id} is a child sub-graph; it inherits autonomy from its run graph ${graph.parent.graph}`,
+      );
     const previous = state(graph);
     const ts = new Date().toISOString();
     graph.autonomy = {
@@ -125,9 +129,14 @@ export function turnOff(
 ): Autonomy {
   oneLine(reason, 'Reason');
   text(reason, 'Reason', true);
-  return withGraphLock(dir, id, () =>
-    turnOffLocked(dir, readGraph(dir, id), reason, by),
-  );
+  return withGraphLock(dir, id, () => {
+    const graph = readGraph(dir, id);
+    if (graph.parent)
+      throw new Error(
+        `${id} is a child sub-graph; it inherits autonomy from its run graph ${graph.parent.graph}`,
+      );
+    return turnOffLocked(dir, graph, reason, by);
+  });
 }
 
 // Parallel is a concurrency limit, never cumulative used.workers. Per-worker
