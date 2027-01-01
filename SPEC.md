@@ -199,6 +199,16 @@ Short, practical Markdown (each under ~80 lines):
   design: generate a random token at startup, print the URL with it, require
   it on every API and WebSocket request, and reject WebSocket connections
   whose `Origin` is not the app's own.
+- Agent API: `/api/agent/<product>/<action>` accepts only a server-issued
+  capability (`Authorization: Bearer mgc_…`), never the startup token, a
+  cookie or a browser `Origin`; a capability authorises no other route. Each
+  action is one op checked against the capability (`status` read, `mark` and
+  `evidence` node.update, `heartbeat`, `report` self.report on the caller's
+  own ledger row); the graph is always the capability's run graph. Errors are
+  `{ error, code }` and never echo a token. With `MG_CAPABILITY` or
+  `MG_CAPABILITY_FILE` set, `mg` runs API-only: those commands go to the
+  server (`MG_SERVER`, which must be `http://127.0.0.1:<port>`, else the
+  running server) and every other command is refused.
 - Default port 4410 (`PORT` to override). `npm run dev` (server + Vite with
   HMR) and `npm start` (built).
 - Front end: React + Vite + Mermaid + xterm.js. Plain CSS. Calm, minimal UI:
