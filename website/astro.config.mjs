@@ -57,6 +57,7 @@ export default defineConfig({
           items: [
             { label: 'Overview', slug: 'index' },
             { label: 'Install and run', slug: 'getting-started/install' },
+            { label: 'Agent plugins', slug: 'getting-started/plugins' },
           ],
         },
         {

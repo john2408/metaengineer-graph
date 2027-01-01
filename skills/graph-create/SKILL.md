@@ -5,6 +5,11 @@ description: Create or revise a MetaEngineer Graph work graph with the user.
 
 # Create a graph
 
+These steps need the `mg` CLI. If `command -v mg` finds nothing, tell the
+user and ask before installing it. Until a release package exists, it comes
+from a checkout: `git clone https://github.com/john2408/metaengineer-graph.git`,
+then `npm ci && npm run build && npm link` in that folder (Node 22.13+).
+
 1. Read AGENTS.md and the product rules. Run `mg graph list`.
 2. Interview briefly: goal, concrete steps, human decisions, assigned CLIs
    and models, and loops when a review or human decision rejects a change.

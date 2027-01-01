@@ -5,6 +5,11 @@ description: Build an architecture graph linking existing MetaEngineer Graph wor
 
 # Architecture overview
 
+These steps need the `mg` CLI. If `command -v mg` finds nothing, tell the
+user and ask before installing it. Until a release package exists, it comes
+from a checkout: `git clone https://github.com/john2408/metaengineer-graph.git`,
+then `npm ci && npm run build && npm link` in that folder (Node 22.13+).
+
 1. Read AGENTS.md and run `mg graph list --json`.
 2. Read each relevant graph with `mg graph show <id> --json`.
 3. Ask the user which relationships matter: dependencies, product areas,

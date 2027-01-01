@@ -1,0 +1,18 @@
+{
+  "name": "metaengineer-graph",
+  "description": "Marketplace for the MetaEngineer Graph plugin.",
+  "owner": {
+    "name": "John Torres"
+  },
+  "plugins": [
+    {
+      "name": "metaengineer-graph",
+      "source": "./",
+      "description": "Skills that teach your agent to set up a product, plan work as a graph, run it with independent reviews and stop at human gates.",
+      "author": {
+        "name": "John Torres",
+        "url": "https://github.com/john2408"
+      }
+    }
+  ]
+}
