@@ -55,9 +55,19 @@ export interface OrchestrationRecord {
   testedOn: string | null;
   note: string;
 }
+/**
+ * A launch role: implementer (implement and classify work), reviewer (review
+ * work) or orchestrator (orchestrators and children). See roles.ts.
+ */
+export type HarnessRole = 'implementer' | 'reviewer' | 'orchestrator';
 export interface HarnessAdapter {
   id: string;
   sandbox: SandboxRecord;
+  /**
+   * Hard limit on the roles this harness may take; absent means every role
+   * its sandbox and orchestration records allow. No product setting lifts it.
+   */
+  roles?: readonly HarnessRole[];
   /** Absent means not verified: the harness cannot orchestrate. */
   orchestration?: OrchestrationRecord;
   versionCommand?: string[];

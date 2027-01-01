@@ -20,6 +20,7 @@ import {
 import { appendEvent, appendEventsAtomic, readGraph, save } from './graphs.js';
 import { withGraphLock } from './lock.js';
 import { getHarness, loadGenericHarnesses } from './harnesses/index.js';
+import { assertRoleAllowed, roleOfWork } from './harnesses/roles.js';
 import type { HarnessAdapter } from './harnesses/types.js';
 import type { GraphEvent, WorkRow } from './types.js';
 
@@ -166,6 +167,8 @@ export function validateWorkLocked(
   const adapter = getHarness(input.harness, {
     genericHarnesses: loadGenericHarnesses(dir),
   });
+  // A reviewer-only harness is refused here, before any row exists.
+  assertRoleAllowed(adapter, roleOfWork(input.kind));
   if (
     liveWork(dir, graphId).some(
       (r) =>

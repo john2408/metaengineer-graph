@@ -163,7 +163,12 @@ async function main() {
     );
   if (command === 'serve' || command === 'open') {
     // The URL carries the startup token, which agents must never receive.
-    if (process.env.MG_WORK || process.env.MG_SESSION)
+    // Defined counts, even empty: `MG_SESSION= mg open` must not pass.
+    if (
+      ['MG_WORK', 'MG_SESSION', 'MG_MASTER'].some(
+        (name) => process.env[name] !== undefined,
+      )
+    )
       throw new Error(
         `mg ${command} prints the startup token; run it in your own shell, not in an agent session`,
       );

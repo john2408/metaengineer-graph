@@ -48,6 +48,7 @@ it('reports found CLIs with only a version token, and missing ones as not found'
     version: null,
     sandboxed: false,
     readOnlyEnforced: true,
+    reviewerOnly: true,
     interactive: false,
   });
   expect(byId.fake).toMatchObject({ found: true, interactive: false });

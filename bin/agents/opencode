@@ -1,0 +1,58 @@
+#!/bin/sh
+# MetaEngineer Graph session wrapper for `opencode`. It starts the real TUI
+# with this session's graph rule as an extra instructions file (opencode has
+# no system-prompt flag; OPENCODE_CONFIG_CONTENT merges into the user's and
+# the project's config, and instruction lists are joined), so every request
+# is handled through the graph. A plain start (`opencode`, no arguments) also
+# gets the session's first message, once, through --prompt (the positional is
+# the project path). One-off runs (run) and management subcommands run
+# untouched.
+case $0 in */*) mg_here=${0%/*} ;; *) mg_here=. ;; esac
+. "$mg_here/.mg-agent-lib.sh"
+real=$(mg_find_real opencode) || {
+  echo "opencode: command not found" >&2
+  exit 127
+}
+if [ -z "${MG_OPENCODE_CONFIG:-}" ]; then
+  exec "$real" "$@"
+fi
+# Find the subcommand: skip options and the values of options that take one.
+# Only the first positional can be a subcommand; any other is the project.
+subcommand=
+skip=
+for arg in "$@"; do
+  if [ -n "$skip" ]; then
+    skip=
+    continue
+  fi
+  case $arg in
+    --) break ;;
+    -m | --model | -s | --session | --prompt | --agent | --port | \
+      --hostname | --log-level | --mdns-domain | --cors)
+      skip=1
+      ;;
+    -*) ;;
+    *)
+      subcommand=$arg
+      break
+      ;;
+  esac
+done
+case $subcommand in
+  run | completion | acp | mcp | attach | debug | providers | auth | agent | \
+    upgrade | uninstall | serve | web | models | stats | export | import | \
+    github | pr | session | plugin | plug | db)
+    exec "$real" "$@"
+    ;;
+esac
+# The user's own inline config wins: a second one cannot be merged in sh.
+if [ -n "${OPENCODE_CONFIG_CONTENT:-}" ]; then
+  echo "opencode: OPENCODE_CONFIG_CONTENT is set; starting without the graph rule" >&2
+  exec "$real" "$@"
+fi
+OPENCODE_CONFIG_CONTENT=$MG_OPENCODE_CONFIG
+export OPENCODE_CONFIG_CONTENT
+if [ "$#" -eq 0 ] && prompt=$(mg_claim_prompt); then
+  exec "$real" --prompt "$(mg_as_prompt "$prompt")"
+fi
+exec "$real" "$@"
