@@ -1,0 +1,25 @@
+[
+  {
+    "id": "schema-bikes",
+    "title": "Bikes table, seed data and the migration runner",
+    "brief": "FAKE_COPY bike-shop-live/schema-bikes/db/connect.mjs db/connect.mjs\nFAKE_COPY bike-shop-live/schema-bikes/db/seed.sql db/seed.sql\nFAKE_COPY bike-shop-live/schema-bikes/db/migrations/0001_bikes.sql db/migrations/0001_bikes.sql\nFAKE_COPY bike-shop-live/schema-bikes/scripts/migrate.mjs scripts/migrate.mjs",
+    "paths": [
+      "db/connect.mjs",
+      "db/seed.sql",
+      "db/migrations/0001_bikes.sql",
+      "scripts/migrate.mjs"
+    ]
+  },
+  {
+    "id": "schema-slots",
+    "title": "Service slots table",
+    "brief": "FAKE_COPY bike-shop-live/schema-slots/db/migrations/0002_slots.sql db/migrations/0002_slots.sql",
+    "paths": ["db/migrations/0002_slots.sql"]
+  },
+  {
+    "id": "schema-bookings",
+    "title": "Bookings table, one booking per slot",
+    "brief": "FAKE_COPY bike-shop-live/schema-bookings/db/migrations/0003_bookings.sql db/migrations/0003_bookings.sql",
+    "paths": ["db/migrations/0003_bookings.sql"]
+  }
+]

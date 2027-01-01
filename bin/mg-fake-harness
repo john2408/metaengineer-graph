@@ -1,8 +1,15 @@
 #!/usr/bin/env node
 // For demos and tests; replaces the plan's test/fixtures/fake-harness.mjs.
-import { lstatSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  lstatSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
+import { fileURLToPath } from 'node:url';
 
 let cwd,
   brief = '',
@@ -11,7 +18,8 @@ let cwd,
   tokens = 1000,
   exitCode = 0;
 const evidence = [],
-  verdicts = [];
+  verdicts = [],
+  lessons = [];
 let failure = '',
   finishing = false,
   ignoreTerm = false;
@@ -23,8 +31,13 @@ process.on('SIGTERM', () => {
 function finish(code) {
   if (finishing) return;
   finishing = true;
-  const summary = verdicts.length
-    ? verdicts.join('\n')
+  // Reviewers report lessons as LESSON lines next to their verdict.
+  const lines = [
+    ...verdicts,
+    ...(readOnly ? lessons.map((l) => `LESSON: ${l.category} ${l.text}`) : []),
+  ];
+  const summary = lines.length
+    ? lines.join('\n')
     : `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`;
   const result = JSON.stringify({
     type: 'result',
@@ -42,7 +55,7 @@ function finish(code) {
         }),
   });
   // Piped stdout is asynchronous: flush even large evidence logs before exiting.
-  const prefix = readOnly && verdicts.length ? `${summary}\n` : '';
+  const prefix = readOnly && lines.length ? `${summary}\n` : '';
   process.stdout.write(`${prefix}${result}\n`, () => process.exit(code));
 }
 function safeWrite(path, content) {
@@ -73,6 +86,29 @@ function safeWrite(path, content) {
   mkdirSync(dirname(target), { recursive: true });
   writeFileSync(target, content);
 }
+// FAKE_COPY reads <example>/<path> from examples/<example>/fixtures of this package.
+// Tests may point it at a temporary examples root; honoured only under vitest.
+const examplesDir =
+  process.env.VITEST && process.env.MG_FAKE_EXAMPLES_DIR
+    ? process.env.MG_FAKE_EXAMPLES_DIR
+    : fileURLToPath(new URL('../examples/', import.meta.url));
+function readFixture(name) {
+  const [example, ...parts] = name.split('/');
+  if (
+    !/^[a-z0-9-]+$/.test(example) ||
+    !parts.length ||
+    parts.some((part) => !part || part === '.' || part === '..')
+  )
+    throw new Error('fixture must be <example>/<relative path>');
+  // realpath equal to the joined path: no symlink from the example folder down
+  // to the file (the package location itself may sit below a symlink).
+  const file = join(realpathSync(examplesDir), example, 'fixtures', ...parts);
+  if (realpathSync(file) !== file) throw new Error('fixture symlink refused');
+  const stat = lstatSync(file);
+  if (!stat.isFile() || stat.size > 1_000_000)
+    throw new Error('fixture must be a regular file under 1 MB');
+  return readFileSync(file);
+}
 try {
   for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
@@ -88,7 +124,7 @@ try {
     throw new Error('--cwd must be a directory');
   for (const line of brief.split(/\r?\n/)) {
     const match =
-      /^(FAKE_WRITE|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
+      /^(FAKE_WRITE|FAKE_COPY|FAKE_LESSON|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
         line,
       );
     if (!match) continue;
@@ -101,6 +137,19 @@ try {
         if (!write) throw new Error('expected relative path and content');
         safeWrite(write[1], `${write[2]}\n`);
         writes++;
+      } else if (directive === 'FAKE_COPY') {
+        const copy = /^(\S+)\s+(\S+)$/.exec(arg);
+        if (!copy) throw new Error('expected fixture and relative destination');
+        if (readOnly) throw new Error('read-only run');
+        safeWrite(copy[2], readFixture(copy[1]));
+        writes++;
+      } else if (directive === 'FAKE_LESSON') {
+        const lesson = /^([a-z][a-z0-9-]{0,39})\s+(\S.*)$/.exec(arg);
+        if (!lesson) throw new Error('expected category and text');
+        if (lesson[2].length > 300)
+          throw new Error('lesson text over 300 chars');
+        if (lessons.length >= 3) throw new Error('at most 3 lessons per run');
+        lessons.push({ category: lesson[1], text: lesson[2].trim() });
       } else if (directive === 'FAKE_SLEEP') {
         const seconds = Number(arg);
         if (!arg || !Number.isFinite(seconds) || seconds < 0)
@@ -136,7 +185,7 @@ try {
     try {
       safeWrite(
         '.mg/result.json',
-        `${JSON.stringify({ summary: `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`, evidence })}\n`,
+        `${JSON.stringify({ summary: `fake run: ${writes} writes${failure ? `; ${failure}` : ''}`, evidence, ...(lessons.length ? { lessons } : {}) })}\n`,
       );
     } catch (error) {
       exitCode = 2;

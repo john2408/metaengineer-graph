@@ -1,0 +1,46 @@
+{
+  "id": "bike-shop-live",
+  "title": "Bike shop goes live",
+  "description": "The static shop gets a database, an API and a booking form. Fake data only.",
+  "kind": "work",
+  "updatedAt": "2026-12-31T00:00:00.000Z",
+  "nodes": {
+    "plan": {
+      "owner": "agent",
+      "status": "done",
+      "updatedAt": "2026-12-31T00:00:00.000Z"
+    },
+    "schema": {
+      "owner": "agent",
+      "status": "pending",
+      "updatedAt": "2026-12-31T00:00:00.000Z",
+      "swarm": {
+        "items": "file:schema-items.json",
+        "harnesses": ["fake"],
+        "max": 3,
+        "branchPrefix": "swarm/schema/"
+      }
+    },
+    "apply-migrations": {
+      "owner": "human",
+      "status": "pending",
+      "updatedAt": "2026-12-31T00:00:00.000Z"
+    },
+    "build": {
+      "owner": "agent",
+      "status": "pending",
+      "updatedAt": "2026-12-31T00:00:00.000Z",
+      "swarm": {
+        "items": "file:build-items.json",
+        "harnesses": ["fake"],
+        "max": 3,
+        "branchPrefix": "swarm/build/"
+      }
+    },
+    "approve-merge": {
+      "owner": "human",
+      "status": "pending",
+      "updatedAt": "2026-12-31T00:00:00.000Z"
+    }
+  }
+}
