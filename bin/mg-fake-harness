@@ -164,8 +164,9 @@ try {
         const verdict = /^(GO|NO_GO) ([0-9a-f]{7,40})(?:\s+(.*))?$/.exec(arg);
         if (!verdict) throw new Error('invalid verdict');
         if (readOnly)
+          // Findings first: the verdict is the final line of the message.
           verdicts.push(
-            `VERDICT: ${verdict[1]} ${verdict[2]}${verdict[3] ? `\n${verdict[3]}` : ''}`,
+            `${verdict[3] ? `${verdict[3]}\n` : ''}VERDICT: ${verdict[1]} ${verdict[2]}`,
           );
       } else {
         if (

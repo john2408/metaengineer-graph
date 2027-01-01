@@ -140,7 +140,19 @@ export type WorkInput = Pick<
   WorkRow,
   'node' | 'item' | 'round' | 'kind' | 'harness' | 'brief'
 > &
-  Partial<Pick<WorkRow, 'model' | 'branchPrefix' | 'repo' | 'paths'>>;
+  Partial<
+    Pick<
+      WorkRow,
+      | 'model'
+      | 'branchPrefix'
+      | 'repo'
+      | 'paths'
+      | 'worktree'
+      | 'reviewOf'
+      | 'head'
+      | 'fixOf'
+    >
+  >;
 
 // Call only while holding the graph lock; batches preflight every input before writes.
 export function validateWorkLocked(
@@ -706,7 +718,12 @@ export function applyExitLocked(
       ) / 10
     : null;
   let summary: string | undefined;
-  const report = optionalText(workPath(dir, graphId, id, 'result.json'));
+  // A review runs in the implementer's worktree: its result.json is not the
+  // reviewer's; the verdict comes from the reviewer's own output.
+  const report =
+    row.kind === 'review'
+      ? ''
+      : optionalText(workPath(dir, graphId, id, 'result.json'));
   if (report) {
     const value = JSON.parse(report) as { summary?: unknown };
     if (typeof value.summary === 'string') summary = value.summary;

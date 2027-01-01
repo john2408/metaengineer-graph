@@ -20,12 +20,15 @@ import {
 /**
  * Worker rows on disk (`work/<graph>/<id>.json` plus the pid and exit files of
  * `bin/mg-worker`) stay authoritative for the shim and supervisor. The ledger
- * `agents` table mirrors them under id `<graph>/<work id>`: upsert by that id, never delete a row, and never
- * touch ledger-only columns (role, parent_id, verified_done_at, a run already
- * set, a claim already recorded) or rows that are not workers.
+ * `agents` table mirrors them under id `<graph>/<work id>`: upsert by that id,
+ * never delete a row, and never touch ledger-only columns (role after insert,
+ * parent_id, verified_done_at, a run already set, a claim already recorded)
+ * or rows that are not file rows (role worker, or reviewer for review rows).
  */
 export interface AgentMirrorRow {
   id: string;
+  /** Review rows are reviewers (plan §7); every other file row a worker. */
+  role: 'worker' | 'reviewer';
   run: string;
   harness: string;
   model: string | null;
@@ -58,6 +61,8 @@ export interface LedgerMirror {
   sync(dir: string): number;
   /** Upsert every worker row from files, whatever this mirror has cached. */
   rebuild(dir: string): RebuildResult;
+  /** One BEGIN IMMEDIATE transaction on the product's ledger (verdicts). */
+  write<T>(dir: string, apply: (db: LedgerDb) => T): T;
   /** Closes every ledger; a later sync is a no-op and never reopens one. */
   close(): void;
 }
@@ -99,6 +104,7 @@ export function agentRow(dir: string, row: WorkRow): AgentMirrorRow {
     throw new Error('malformed exit file');
   return {
     id: agentId(row.graph, row.id),
+    role: row.kind === 'review' ? 'reviewer' : 'worker',
     run: workRunId(row.graph),
     harness: row.harness,
     model: row.model ?? null,
@@ -209,7 +215,7 @@ function upsert(db: LedgerDb, agents: AgentMirrorRow[], runs: RunMirrorRow[]) {
     `INSERT INTO agents (id, run, role, harness, model, node, item, worktree,
        branch, pid, status, claimed_done_at, started_at, heartbeat_at,
        ended_at, tokens)
-     VALUES (:id, :run, 'worker', :harness, :model, :node, :item, :worktree,
+     VALUES (:id, :run, :role, :harness, :model, :node, :item, :worktree,
        :branch, :pid, :status, :claimed_done_at, :started_at, :heartbeat_at,
        :ended_at, :tokens)
      ON CONFLICT (id) DO UPDATE SET
@@ -227,7 +233,7 @@ function upsert(db: LedgerDb, agents: AgentMirrorRow[], runs: RunMirrorRow[]) {
        heartbeat_at = excluded.heartbeat_at,
        ended_at = excluded.ended_at,
        tokens = excluded.tokens
-     WHERE agents.role = 'worker'`,
+     WHERE agents.role IN ('worker', 'reviewer')`,
   );
   const failed: { id: string; reason: string }[] = [];
   for (const row of agents) {
@@ -306,6 +312,10 @@ export function createLedgerMirror(
     rebuild(dir) {
       if (closed) throw new Error('The ledger mirror is closed');
       return write(dir, true);
+    },
+    write(dir, apply) {
+      if (closed) throw new Error('The ledger mirror is closed');
+      return ledgerFor(dir).write(apply);
     },
     close() {
       closed = true;

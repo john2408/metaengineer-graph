@@ -279,9 +279,9 @@ describe('fake escape tests (always offline)', () => {
       true,
     );
     expect(result.status).toBe(0);
-    expect(result.stdout).toMatch(/^VERDICT: NO_GO abc1234\nfix the bug\n/);
+    expect(result.stdout).toMatch(/^fix the bug\nVERDICT: NO_GO abc1234\n/);
     expect(fake.parse(result.stdout)).toEqual({
-      summary: 'VERDICT: NO_GO abc1234\nfix the bug',
+      summary: 'fix the bug\nVERDICT: NO_GO abc1234',
       tokens: 1000,
       ok: true,
     });

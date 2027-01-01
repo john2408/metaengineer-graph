@@ -119,6 +119,7 @@ Outside a product folder, `mg` uses `MG_PRODUCT`; `--product` overrides it.
 | `mg work stop <work-id> [--graph <id>]`                                                                                                  | Request a worker stop.                                                                     |
 | `mg work stop --all [--graph <id>]`                                                                                                      | Stop every queued or running worker on a graph.                                            |
 | `mg ledger rebuild [--json]`                                                                                                             | Rebuild the `.mg/ledger.db` worker mirror from work files, through the server if one runs. |
+| `mg verdict list [--graph <id>] [--json]`                                                                                                | Read per-item review verdicts from the ledger (read-only).                                 |
 | `mg status [--graph <id>]`                                                                                                               | Read node statuses.                                                                        |
 
 The server mirrors worker rows (`work/<graph>/<id>.json` and the worker's
@@ -138,6 +139,19 @@ the API), and the API lists agents that exist only in the ledger under
 `agents`. A worker not mirrored yet still shows. When the ledger is missing,
 unreadable or has no agents for the graph, both list the work files; the API
 then reports `source: "files"` and a `note`.
+
+**Per-item review.** A swarm node with `--reviewer <harness>` gets one
+read-only review per delivered item, in the item's worktree and bound to its
+commit. The server reads `VERDICT: GO|NO_GO <sha>` from the reviewer's own
+output (never from a file in the worktree) and records it in the ledger
+`verdicts` table. GO sets the worker's `verified_done_at`; NO_GO queues the
+next round on the same branch with the findings in its brief. A NO_GO in the
+last round (`--rounds`, 1 to 3, default 3), or a verdict that names another
+commit, a moved branch or a changed worktree, turns autonomy off for a human
+decision. The verdict is the final line of the reviewer's final message, with
+its findings above it. `mg swarm wait` succeeds only when every item has a GO.
+Items may carry `reviews` (reviewer briefs per round, `{{head}}` names the
+commit).
 
 `mg gate wait` blocks indefinitely unless `--timeout <seconds>` is supplied
 (decimal seconds are allowed). It returns the decision, optional comment and

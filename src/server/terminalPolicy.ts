@@ -59,3 +59,21 @@ export function swarmNotification(
 ): string {
   return `Swarm ${node} finished: ${counts.delivered} delivered, ${counts.failed} failed. Run: mg swarm collect ${node} --json, then continue the graph.`;
 }
+
+export interface SwarmRejection {
+  item: string;
+  round: number;
+  rounds: number;
+}
+/** Its own kind: a rejection stops autonomy and never says "continue". */
+export function reviewRejectedNotification(
+  node: string,
+  rejected: SwarmRejection[],
+): string {
+  const items = rejected
+    .map(
+      (r) => `${r.item} rejected after ${r.round} of ${r.rounds} review rounds`,
+    )
+    .join('; ');
+  return `Swarm ${node}: item ${items} — autonomy off, human decision needed. Run: mg verdict list --json, report it, and wait for the human decision before any further step.`;
+}

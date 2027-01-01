@@ -56,6 +56,7 @@ import {
   serveDetached,
   serveForeground,
 } from './serve.js';
+import { listVerdicts } from '../core/review.js';
 import {
   listTemplates,
   refreshTemplates,
@@ -76,7 +77,7 @@ mg graph use <id>
 mg template list
 mg template save <graph> [--id <id>] [--to product|repo:<name>]
 mg node set <node> [--graph <id>] [--owner agent|human] [--agent <name>] [--role <role>] [--description "…"] [--links <graph-id,...>]
-mg node set <node> --swarm --items file:<path> --harnesses a,b [--reviewer r] [--max n] [--branch-prefix p] [--repo name] [--graph <id>]
+mg node set <node> --swarm --items file:<path> --harnesses a,b [--reviewer r] [--rounds n] [--max n] [--branch-prefix p] [--repo name] [--graph <id>]
 mg node set <node> --no-swarm [--graph <id>]
 mg swarm start <node> [--graph <id>] [--json]
 mg swarm redo <node> --items a,b [--note "…"] [--graph <id>] [--json]
@@ -93,6 +94,7 @@ mg work check [--graph <id>] [--json]
 mg work stop <work-id> [--graph <id>]
 mg work stop --all [--graph <id>]
 mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
+mg verdict list [--graph <id>] [--json]  (review verdicts from the ledger, read-only)
 mg status [--graph <id>]
 mg agent heartbeat | mg agent report done|failed   (with a capability only)
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
@@ -296,6 +298,7 @@ async function main() {
     command === 'work' ||
     command === 'swarm' ||
     command === 'ledger' ||
+    command === 'verdict' ||
     command === 'product'
       ? `${command} ${action}`
       : command;
@@ -321,6 +324,7 @@ async function main() {
         'items',
         'harnesses',
         'reviewer',
+        'rounds',
         'max',
         'branch-prefix',
         'repo',
@@ -340,6 +344,7 @@ async function main() {
     'autonomy show': [2, ['graph']],
     'autonomy off': [2, ['graph', 'reason']],
     'ledger rebuild': [2, []],
+    'verdict list': [2, ['graph']],
     status: [1, ['graph']],
     'product sync-skills': [2, []],
   };
@@ -366,6 +371,19 @@ async function main() {
     emit(
       result,
       `Mirrored ${result.agents} workers in ${result.runs} graphs${result.skipped ? `; ${result.skipped} unreadable files skipped` : ''}`,
+    );
+    return;
+  }
+  if (command === 'verdict') {
+    const rows = listVerdicts(dir, args.value('graph'));
+    emit(
+      rows,
+      rows
+        .map(
+          (v) =>
+            `${v.at}\t${v.agent}\t${v.reviewer_agent}\t${v.verdict}\t${v.head_sha}`,
+        )
+        .join('\n') || 'No verdicts',
     );
     return;
   }
@@ -530,9 +548,15 @@ async function main() {
     if (args.has('swarm') && args.has('no-swarm'))
       throw new Error('--swarm and --no-swarm are mutually exclusive');
     if (
-      ['items', 'harnesses', 'reviewer', 'max', 'branch-prefix', 'repo'].some(
-        (k) => args.has(k),
-      ) &&
+      [
+        'items',
+        'harnesses',
+        'reviewer',
+        'rounds',
+        'max',
+        'branch-prefix',
+        'repo',
+      ].some((k) => args.has(k)) &&
       !args.has('swarm')
     )
       throw new Error('Swarm options require --swarm');
@@ -548,6 +572,9 @@ async function main() {
                 harnesses: args.value('harnesses')!.split(','),
                 ...(args.has('reviewer')
                   ? { reviewer: args.value('reviewer') }
+                  : {}),
+                ...(args.has('rounds')
+                  ? { rounds: Number(args.value('rounds')) }
                   : {}),
                 ...(args.has('max') ? { max: Number(args.value('max')) } : {}),
                 ...(args.has('branch-prefix')
