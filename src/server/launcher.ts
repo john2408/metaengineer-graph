@@ -16,6 +16,7 @@ import {
   writeJson,
 } from '../core/files.js';
 import { swarmItems } from '../core/swarm.js';
+import { hierarchySlots } from '../core/hierarchy.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
 import { assertRole, roleOfWork } from '../core/harnesses/roles.js';
@@ -279,7 +280,10 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
       !!duplicateOf(row, rows) ||
       !graph.autonomy?.on ||
       graph.archivedAt ||
-      running.length >= graph.autonomy.budget.parallel
+      // Slots are shared with spawn-queue agents (slice 10), counted under
+      // this same graph lock as the hierarchy launcher's claim.
+      running.length + hierarchySlots(dir, graphId) >=
+        graph.autonomy.budget.parallel
     )
       return undefined;
     const adapter = getHarness(row.harness, {

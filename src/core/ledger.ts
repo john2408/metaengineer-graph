@@ -75,6 +75,31 @@ const MIGRATIONS: readonly string[] = [
     issued_at TEXT NOT NULL,
     used_at TEXT
   ) STRICT;`,
+  // Slice 10: spawn queue and orchestrator turns. budget is the agent's carved
+  // token share (NULL: unlimited); origin is 'spawn' only on spawn-queue rows,
+  // which the hierarchy launcher alone starts ('mirror' for every other row);
+  // repo is a spawned worker's repository; claimed_by/claimed_at record the
+  // launcher that moved the row to 'starting'; pid_start is the turn
+  // process's start time (a pid alone may be reused); launch_nonce names the
+  // pid file of a launch in flight; turn_tokens is the last
+  // turn's usage (NULL: unknown) until the graph budget took it, which
+  // charged_turn records; turn_seen is the state
+  // signature its last turn started from, so only a change relaunches it.
+  `ALTER TABLE agents ADD COLUMN origin TEXT NOT NULL DEFAULT 'mirror';
+  ALTER TABLE agents ADD COLUMN claimed_by TEXT;
+  ALTER TABLE agents ADD COLUMN claimed_at TEXT;
+  ALTER TABLE agents ADD COLUMN pid_start TEXT;
+  ALTER TABLE agents ADD COLUMN launch_nonce TEXT;
+  ALTER TABLE agents ADD COLUMN turn_tokens INTEGER;
+  ALTER TABLE agents ADD COLUMN charged_turn INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE agents ADD COLUMN repo TEXT;
+  ALTER TABLE agents ADD COLUMN budget INTEGER;
+  ALTER TABLE agents ADD COLUMN brief TEXT;
+  ALTER TABLE agents ADD COLUMN note TEXT;
+  ALTER TABLE agents ADD COLUMN turns INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE agents ADD COLUMN turn_started_at TEXT;
+  ALTER TABLE agents ADD COLUMN turn_ended_at TEXT;
+  ALTER TABLE agents ADD COLUMN turn_seen TEXT;`,
 ];
 export const SCHEMA_VERSION = MIGRATIONS.length;
 

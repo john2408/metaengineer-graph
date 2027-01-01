@@ -36,6 +36,12 @@ export interface Product {
   repos: Repo[];
   createdAt: string;
   allowUnsandboxed?: boolean;
+  /** Orchestrator turn settings (slice 10); defaults in TURN_DEFAULTS. */
+  orchestration?: {
+    maxTurns?: number;
+    debounceSeconds?: number;
+    idleMinutes?: number;
+  };
 }
 export interface ProductSummary extends Product {
   id: string;

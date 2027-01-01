@@ -227,7 +227,7 @@ function upsert(db: LedgerDb, agents: AgentMirrorRow[], runs: RunMirrorRow[]) {
        heartbeat_at = excluded.heartbeat_at,
        ended_at = excluded.ended_at,
        tokens = excluded.tokens
-     WHERE agents.role = 'worker'`,
+     WHERE agents.role = 'worker' AND agents.origin = 'mirror'`,
   );
   const failed: { id: string; reason: string }[] = [];
   for (const row of agents) {

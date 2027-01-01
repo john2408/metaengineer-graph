@@ -7,7 +7,16 @@ import {
   realpathSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { createHash } from 'node:crypto';
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+  sep,
+} from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
@@ -109,12 +118,109 @@ function readFixture(name) {
     throw new Error('fixture must be a regular file under 1 MB');
   return readFileSync(file);
 }
+// Orchestrator mode: FAKE_ORCH <turn|*> <op> … lines script each turn. The
+// turn number lives in .mg/fake-orch.json of the cwd, so turns resume from
+// files like a real orchestrator. Calls go to MG_SERVER with the capability
+// from MG_CAPABILITY (or MG_CAPABILITY_FILE); the token is never printed.
+const orchStatePath = '.mg/fake-orch.json';
+let orchTurn = 0;
+function readOrchTurn() {
+  try {
+    return JSON.parse(readFileSync(join(cwd, orchStatePath), 'utf8')).turn ?? 0;
+  } catch {
+    return 0;
+  }
+}
+function capabilityToken() {
+  if (process.env.MG_CAPABILITY) return process.env.MG_CAPABILITY;
+  const file = process.env.MG_CAPABILITY_FILE;
+  if (!file) throw new Error('no capability');
+  return readFileSync(file, 'utf8').trim();
+}
+async function agentApi(action, body) {
+  const product = basename(process.env.MG_PRODUCT ?? '');
+  const response = await fetch(
+    new URL(
+      `/api/agent/${encodeURIComponent(product)}/${action}`,
+      process.env.MG_SERVER,
+    ),
+    {
+      method: body === undefined ? 'GET' : 'POST',
+      headers: {
+        authorization: `Bearer ${capabilityToken()}`,
+        ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    },
+  );
+  const value = await response.json().catch(() => ({}));
+  if (!response.ok)
+    throw new Error(`${action}: ${value.code ?? response.status}`);
+  return value;
+}
+async function orchestrate(arg) {
+  const match = /^(\d+|\*)\s+(\S+)(?:\s+(.*))?$/.exec(arg);
+  if (!match) throw new Error('expected turn and op');
+  const [, when, op, rest = ''] = match;
+  if (when !== '*' && Number(when) !== orchTurn) return;
+  if (op === 'spawn') {
+    const spawn = /^(\S+)\s+(\S+)(?:\s+budget=(\d+))?(?:\s+(.*))?$/.exec(rest);
+    if (!spawn) throw new Error('expected role, harness and brief');
+    await agentApi('spawn', {
+      role: spawn[1],
+      harness: spawn[2],
+      ...(spawn[3] ? { budget: Number(spawn[3]) } : {}),
+      brief: (spawn[4] ?? '').replaceAll('\\n', '\n'),
+    });
+  } else if (op === 'mark') {
+    const [node, status] = rest.split(/\s+/);
+    await agentApi('mark', { node, status });
+  } else if (op === 'report') {
+    await agentApi('report', { status: rest.trim() });
+  } else if (op === 'finish-when-children-done') {
+    const status = await agentApi('status');
+    const own = process.env.MG_AGENT;
+    const children = status.agents.filter((agent) => agent.parent === own);
+    if (
+      children.length &&
+      children.every((agent) =>
+        ['done', 'failed', 'stopped'].includes(agent.status),
+      )
+    )
+      await agentApi('report', {
+        status: children.every((agent) => agent.status === 'done')
+          ? 'done'
+          : 'failed',
+      });
+  } else if (op === 'env') {
+    // Names only, plus a hash of the capability: tests compare identities.
+    const keys = Object.keys(process.env)
+      .filter((key) => key.startsWith('MG_'))
+      .sort();
+    let tokenHash = null;
+    try {
+      tokenHash = createHash('sha256').update(capabilityToken()).digest('hex');
+    } catch {
+      /* No capability. */
+    }
+    safeWrite(
+      rest.trim() || 'env.json',
+      JSON.stringify({
+        keys,
+        server: process.env.MG_SERVER ?? null,
+        tokenHash,
+      }),
+    );
+  } else throw new Error(`unknown orchestrator op ${op}`);
+}
 try {
   for (let i = 2; i < process.argv.length; i++) {
     const arg = process.argv[i];
     if (arg === '--read-only') readOnly = true;
     else if (arg === '--cwd') cwd = process.argv[++i];
     else if (arg === '--brief') brief = process.argv[++i];
+    // Orchestrator launch class: the fake has no subagent tool to remove.
+    else if (arg === '--no-subagents') continue;
     else throw new Error(`Unknown argument: ${arg}`);
   }
   if (!cwd || typeof brief !== 'string')
@@ -122,9 +228,10 @@ try {
   cwd = realpathSync(cwd);
   if (!lstatSync(cwd).isDirectory())
     throw new Error('--cwd must be a directory');
+  if (/^FAKE_ORCH\s/m.test(brief)) orchTurn = readOrchTurn() + 1;
   for (const line of brief.split(/\r?\n/)) {
     const match =
-      /^(FAKE_WRITE|FAKE_COPY|FAKE_LESSON|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM)(?:\s+(.*))?$/.exec(
+      /^(FAKE_WRITE|FAKE_COPY|FAKE_LESSON|FAKE_SLEEP|FAKE_FAIL|FAKE_VERDICT|FAKE_TOKENS|FAKE_IGNORE_TERM|FAKE_ORCH)(?:\s+(.*))?$/.exec(
         line,
       );
     if (!match) continue;
@@ -132,6 +239,8 @@ try {
     try {
       if (directive === 'FAKE_IGNORE_TERM') {
         ignoreTerm = true;
+      } else if (directive === 'FAKE_ORCH') {
+        await orchestrate(arg);
       } else if (directive === 'FAKE_WRITE') {
         const write = /^(\S+)\s+(.*)$/.exec(arg);
         if (!write) throw new Error('expected relative path and content');
@@ -181,6 +290,16 @@ try {
       evidence.push({ summary: `${line}: ${error.message}`, ok: false });
     }
   }
+  if (orchTurn)
+    try {
+      safeWrite(orchStatePath, JSON.stringify({ turn: orchTurn }));
+    } catch (error) {
+      exitCode = 2;
+      evidence.push({
+        summary: `${orchStatePath}: ${error.message}`,
+        ok: false,
+      });
+    }
   if (!readOnly) {
     try {
       safeWrite(
