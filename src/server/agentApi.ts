@@ -14,7 +14,16 @@ import {
   type Capability,
 } from '../core/capabilities.js';
 import { addEvidence, markNode, readGraph } from '../core/graphs.js';
+import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
+import {
+  isSpawnRole,
+  listAgents,
+  SpawnError,
+  spawnAgent,
+  type SpawnRole,
+} from '../core/hierarchy.js';
 import { ledgerPath, openLedger, type Ledger } from '../core/ledger.js';
+import { linkedRepo } from '../core/worktrees.js';
 import { productDir, readProduct } from '../core/products.js';
 import type { MarkStatus } from '../core/types.js';
 import { isMissing } from '../core/files.js';
@@ -33,6 +42,8 @@ const ACTIONS = {
   evidence: { method: 'POST', op: 'node.update' },
   heartbeat: { method: 'POST', op: 'heartbeat' },
   report: { method: 'POST', op: 'self.report' },
+  // The op depends on the requested role: agent.spawn.<role>.
+  spawn: { method: 'POST', op: 'agent.spawn' },
 } as const;
 type Action = keyof typeof ACTIONS;
 
@@ -172,7 +183,67 @@ export function createAgentApi(home: string) {
           id: cap.graph,
           title: graph.title,
           nodes: graph.nodes,
+          // The run's agent tree, so an orchestrator turn can resume from it.
+          agents: listAgents(ledger.db, cap.run).map((a) => ({
+            id: a.id,
+            parent: a.parent_id,
+            role: a.role,
+            harness: a.harness,
+            node: a.node,
+            item: a.item,
+            status: a.status,
+            turns: a.turns,
+            budget: a.budget,
+            tokens: a.tokens,
+            ...(a.note ? { note: a.note } : {}),
+          })),
         };
+      }
+      case 'spawn': {
+        const budget = input.budget;
+        if (budget !== undefined && typeof budget !== 'number')
+          throw new AgentError(
+            400,
+            'invalid_request',
+            'budget must be a number',
+          );
+        const model = optional(input, 'model'),
+          brief = optional(input, 'brief'),
+          node = optional(input, 'node'),
+          item = optional(input, 'item'),
+          repo = optional(input, 'repo');
+        // A worker's repository must be one of the product's.
+        if (repo !== undefined) linkedRepo(dir, repo);
+        try {
+          const row = spawnAgent(
+            ledger,
+            cap,
+            {
+              role: required(input, 'role') as SpawnRole,
+              harness: required(input, 'harness'),
+              ...(model !== undefined ? { model } : {}),
+              ...(brief !== undefined ? { brief } : {}),
+              ...(budget !== undefined ? { budget } : {}),
+              ...(node !== undefined ? { node } : {}),
+              ...(item !== undefined ? { item } : {}),
+              ...(repo !== undefined ? { repo } : {}),
+            },
+            (id) =>
+              getHarness(id, { genericHarnesses: loadGenericHarnesses(dir) }),
+          );
+          return {
+            id: row.id,
+            parent: row.parent_id,
+            role: row.role,
+            harness: row.harness,
+            status: row.status,
+            budget: row.budget,
+          };
+        } catch (error) {
+          if (error instanceof SpawnError)
+            throw new AgentError(error.status, error.code, error.message);
+          throw error;
+        }
       }
       case 'mark':
         return markNode(
@@ -358,8 +429,18 @@ export function createAgentApi(home: string) {
         request.method === 'GET'
           ? (url.searchParams.get('graph') ?? undefined)
           : optional(input, 'graph');
+      let op: string = spec.op;
+      if (action === 'spawn') {
+        if (!isSpawnRole(input.role))
+          throw new AgentError(
+            400,
+            'invalid_request',
+            'role must be orchestrator, child or worker',
+          );
+        op = `agent.spawn.${input.role}`;
+      }
       const verified = verifyCapability(ledger, token, {
-        op: spec.op,
+        op,
         scope: graph === undefined ? {} : { graph },
       });
       if (!verified.ok)
@@ -369,7 +450,7 @@ export function createAgentApi(home: string) {
             ? 'op_denied'
             : `capability_${verified.reason}`,
           verified.reason === 'op'
-            ? `Role ${known.capability.role} may not ${spec.op}`
+            ? `Role ${known.capability.role} may not ${op}`
             : REASONS[verified.reason][1],
         );
       json(

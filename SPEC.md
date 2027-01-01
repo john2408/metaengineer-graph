@@ -209,6 +209,27 @@ Short, practical Markdown (each under ~80 lines):
   `MG_CAPABILITY_FILE` set, `mg` runs API-only: those commands go to the
   server (`MG_SERVER`, which must be `http://127.0.0.1:<port>`, else the
   running server) and every other command is refused.
+- Hierarchy (slice 10): `spawn` (op `agent.spawn.<role>`, `mg agent spawn`)
+  only queues an `agents` row (`origin` 'spawn') below the caller: master →
+  the run's one orchestrator → children → workers; budgets are carved from
+  the parent's remainder. The server launches queued rows **only while the
+  run graph's autonomy is on** (the UI turns it on), rechecked right before
+  each spawn. A launcher claims a row atomically (`starting`, `claimed_by`)
+  and counts the graph's autonomy `parallel` slots (shared with swarm
+  workers) in the same ledger transaction. Every turn's tokens count against
+  the graph's autonomy budget, the one the supervisor enforces. Each turn gets
+  a fresh capability passed only in the process environment (`MG_CAPABILITY`,
+  with `MG_SERVER`, set after the `MG_*` strip) and revoked when the turn
+  ends; no token is written under the product. Harnesses that cannot reach
+  127.0.0.1 get none. Hierarchy agents are always sandboxed; an unsandboxed
+  process of the same user could read another process's environment, which
+  is detected, not prevented. Workers run in their own git worktree;
+  orchestrators and children (only `canOrchestrate` harnesses, orchestrator
+  launch class) run headless turns from a scratch folder, relaunched on new
+  events with a debounce, up to `maxTurns`. After a restart, running turns
+  with a live pid are adopted with their deadline; dead ones are ended.
+  product.json `orchestration` (`maxTurns` 40, `debounceSeconds` 30,
+  `idleMinutes` 10) overrides the defaults.
 - Default port 4410 (`PORT` to override). `npm run dev` (server + Vite with
   HMR) and `npm start` (built).
 - Front end: React + Vite + Mermaid + xterm.js. Plain CSS. Calm, minimal UI:

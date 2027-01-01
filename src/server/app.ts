@@ -18,13 +18,24 @@ import { checkAll } from '../core/autonomy.js';
 import { createLauncher } from './launcher.js';
 import { createLedgerMirror } from '../core/mirror.js';
 import { AGENT_PREFIX, createAgentApi, isCapabilityToken } from './agentApi.js';
+import {
+  createHierarchyLauncher,
+  type HierarchyOptions,
+} from './hierarchyLauncher.js';
 
 export interface AppOptions {
   home: string;
   port: number;
   dev?: boolean;
+  /** Turn timing for the hierarchy launcher (tests use short values). */
+  hierarchy?: Omit<HierarchyOptions, 'origin' | 'startupToken'>;
 }
-export async function createApp({ home, port, dev = false }: AppOptions) {
+export async function createApp({
+  home,
+  port,
+  dev = false,
+  hierarchy: hierarchyOptions,
+}: AppOptions) {
   const token = randomBytes(32).toString('hex');
   let origin = '';
   let vite: ViteDevServer | undefined;
@@ -323,17 +334,26 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
       ptys.prepareSwarmNotification(product, graph),
   });
   launcher.start();
+  const hierarchy = createHierarchyLauncher(home, {
+    ...hierarchyOptions,
+    origin,
+    startupToken: token,
+  });
+  hierarchy.start();
   const autonomyCheck = setInterval(() => checkAll(home), 30_000);
   autonomyCheck.unref();
   return {
     origin,
     token,
+    hierarchy,
     async close() {
       // Refuse agent requests first; handles close once the server is down.
       agentApi.stop();
       // No tick may mirror after the record is cleared: wait, then close.
       await launcher.stop();
       mirror.close();
+      await hierarchy.stop();
+      hierarchy.close();
       clearInterval(autonomyCheck);
       stopWatching();
       ptys.close();

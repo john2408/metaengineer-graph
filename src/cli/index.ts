@@ -94,6 +94,8 @@ mg work stop --all [--graph <id>]
 mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
 mg status [--graph <id>]
 mg agent heartbeat | mg agent report done|failed   (with a capability only)
+mg agent spawn --role orchestrator|child|worker [--harness <id>] [--model <m>] [--brief "…"] [--budget <tokens>] [--node <n>] [--item <i>] [--repo <name>]
+                                   (with a capability only; queues the agent below you)
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
 mg product init <id> --add-repo <name>=<path> [--add-repo …]
 mg product sync-skills

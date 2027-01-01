@@ -14,7 +14,8 @@ export type Role = (typeof ROLES)[number];
  * Operations each role may hold. A capability carries a subset of its role's
  * list. Master refusals (§4): no marking agent steps done, no starting
  * workers, no commits. Children cannot start children. Workers keep the
- * file-based path for their own row and evidence.
+ * file-based path for their own row and evidence. Orchestrators and children
+ * report their own end (self.report), which stops their turns (slice 10).
  */
 export const ROLE_OPS = {
   master: [
@@ -34,6 +35,7 @@ export const ROLE_OPS = {
     'agent.spawn.child',
     'agent.spawn.worker',
     'repo.action',
+    'self.report',
   ],
   child: [
     'read',
@@ -42,6 +44,7 @@ export const ROLE_OPS = {
     'item.update',
     'agent.spawn.worker',
     'repo.action',
+    'self.report',
   ],
   worker: ['read', 'heartbeat', 'self.report'],
 } as const satisfies Record<Role, readonly string[]>;
@@ -57,8 +60,17 @@ const TOKEN_PATTERN = /^mgc_[A-Za-z0-9_-]{43}$/;
  * state, known or not, ends the capability (fail closed).
  */
 export const LIVE_RUN_STATUSES = ['running'] as const;
-/** Agent rows follow the work-row results: queued and running are live. */
-export const LIVE_AGENT_STATUSES = ['queued', 'running'] as const;
+/**
+ * Agent rows follow the work-row results: queued and running are live, and
+ * (slice 10) starting (claimed by a launcher) and waiting (an orchestrator or
+ * child between two turns).
+ */
+export const LIVE_AGENT_STATUSES = [
+  'queued',
+  'starting',
+  'running',
+  'waiting',
+] as const;
 
 export interface Capability {
   id: string;
