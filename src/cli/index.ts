@@ -32,6 +32,7 @@ import type {
 } from '../core/types.js';
 import { checkAutonomy, readAutonomy, turnOff } from '../core/autonomy.js';
 import { parseArgs } from './args.js';
+import { readCapability, runAgentCommand } from './agentClient.js';
 import { checkWork } from '../core/supervise.js';
 import {
   startSwarm,
@@ -92,6 +93,7 @@ mg work stop <work-id> [--graph <id>]
 mg work stop --all [--graph <id>]
 mg ledger rebuild [--json]  (mirror work rows into .mg/ledger.db, through the server if one runs)
 mg status [--graph <id>]
+mg agent heartbeat | mg agent report done|failed   (with a capability only)
 mg product init <id> --pattern monorepo|multirepo --repo <name>=<path> [--repo …] [--rules <file>]
 mg product init <id> --add-repo <name>=<path> [--add-repo …]
 mg product sync-skills
@@ -99,6 +101,9 @@ mg example [name] [--id <id>] [--repo <dir>]
 mg example --list
 
 Node defaults: --graph, then MG_GRAPH, then the shared current graph.
+With MG_CAPABILITY (or MG_CAPABILITY_FILE) mg runs API-only: status, mark,
+evidence and mg agent go to the server's agent API (MG_SERVER=http://127.0.0.1:<port>, else the
+running server); every other command is refused.
 MG_SESSION attributes marks, gate opens and evidence to their terminal session.
 Humans decide gates in the UI. Gate wait exits: 0 approved, 3 rejected, 4 timeout.
 Swarm start and redo need a running server (mg serve).
@@ -112,6 +117,19 @@ async function main() {
     return;
   }
   const [command, action, id] = args.words;
+  const emit = (value: unknown, plain: string) =>
+    console.log(args.has('json') ? JSON.stringify(value) : plain);
+  // API-only mode: a capability routes state changes through the server and
+  // refuses every direct file or ledger write (plan §2).
+  const capability = readCapability();
+  if (capability !== undefined) {
+    await runAgentCommand(args, capability, emit);
+    return;
+  }
+  if (command === 'agent')
+    throw new Error(
+      'mg agent needs a capability (MG_CAPABILITY or MG_CAPABILITY_FILE) from the server',
+    );
   // Invariant 9: refuse worker mutations before any product lookup or side effect.
   const workerCommand = ['mark', 'evidence', 'example'].includes(command)
     ? command
@@ -142,8 +160,6 @@ async function main() {
     throw new Error(
       `workers cannot run ${workerCommand}; the launcher records their results`,
     );
-  const emit = (value: unknown, plain: string) =>
-    console.log(args.has('json') ? JSON.stringify(value) : plain);
   if (command === 'serve' || command === 'open') {
     // The URL carries the startup token, which agents must never receive.
     if (process.env.MG_WORK || process.env.MG_SESSION)

@@ -17,6 +17,7 @@ import { detectHost } from './host.js';
 import { checkAll } from '../core/autonomy.js';
 import { createLauncher } from './launcher.js';
 import { createLedgerMirror } from '../core/mirror.js';
+import { AGENT_PREFIX, createAgentApi, isCapabilityToken } from './agentApi.js';
 
 export interface AppOptions {
   home: string;
@@ -32,6 +33,7 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
   // The single ledger writer, shared by the launcher and the rebuild route.
   const mirror = createLedgerMirror();
   const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  const agentApi = createAgentApi(home);
   const authorized = (candidate: string | undefined | null) => {
     if (!candidate) return false;
     const a = Buffer.from(candidate),
@@ -49,10 +51,21 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
       const url = new URL(request.url ?? '/', origin);
       response.setHeader('Referrer-Policy', 'no-referrer');
       response.setHeader('X-Content-Type-Options', 'nosniff');
+      // Capability-only; checked before, and never by, the startup token.
+      if (url.pathname.startsWith(AGENT_PREFIX)) {
+        await agentApi.handle(request, response, url);
+        return;
+      }
       if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
-        if (
-          !authorized(request.headers.authorization?.replace(/^Bearer /, ''))
-        ) {
+        const bearer = request.headers.authorization?.replace(/^Bearer /, '');
+        if (isCapabilityToken(bearer)) {
+          json(response, 401, {
+            error: 'A capability authorises only /api/agent routes',
+            code: 'capability_not_accepted',
+          });
+          return;
+        }
+        if (!authorized(bearer)) {
           json(response, 401, { error: 'Startup token required' });
           return;
         }
@@ -316,6 +329,8 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
     origin,
     token,
     async close() {
+      // Refuse agent requests first; handles close once the server is down.
+      agentApi.stop();
       // No tick may mirror after the record is cleared: wait, then close.
       await launcher.stop();
       mirror.close();
@@ -326,10 +341,14 @@ export async function createApp({ home, port, dev = false }: AppOptions) {
       subscriptions.clear();
       await new Promise<void>((resolve) => wss.close(() => resolve()));
       await vite?.close();
-      await new Promise<void>((resolve, reject) => {
-        server.close((error) => (error ? reject(error) : resolve()));
-        server.closeAllConnections();
-      });
+      try {
+        await new Promise<void>((resolve, reject) => {
+          server.close((error) => (error ? reject(error) : resolve()));
+          server.closeAllConnections();
+        });
+      } finally {
+        agentApi.close();
+      }
     },
   };
 }

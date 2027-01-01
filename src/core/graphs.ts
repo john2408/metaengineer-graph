@@ -221,6 +221,15 @@ function getNode(graph: Graph, id: string) {
   if (!Object.hasOwn(graph.nodes, id)) throw new Error(`Unknown node: ${id}`);
   return graph.nodes[id];
 }
+/**
+ * Who wrote a change through the agent API: the verified capability's agent
+ * and run. When given, it replaces MG_SESSION, which in the server process
+ * belongs to nobody.
+ */
+export interface Attribution {
+  agent: string;
+  run: string;
+}
 function update(
   dir: string,
   graphId: string,
@@ -228,6 +237,7 @@ function update(
   apply: (node: NodeState, ts: string, graph: Graph) => void,
   type: GraphEvent['type'],
   details?: Pick<Evidence, 'summary' | 'link' | 'ok'>,
+  author?: Attribution,
 ) {
   validateId(nodeId);
   return withGraphLock(dir, graphId, () => {
@@ -241,9 +251,11 @@ function update(
       ts: node.updatedAt,
       node: nodeId,
       type,
-      ...(type !== 'decision' && process.env.MG_SESSION
-        ? { session: process.env.MG_SESSION }
-        : {}),
+      ...(author
+        ? { agent: author.agent, run: author.run }
+        : type !== 'decision' && process.env.MG_SESSION
+          ? { session: process.env.MG_SESSION }
+          : {}),
       status: node.status,
       owner: node.owner,
       ...(type === 'decision'
@@ -253,7 +265,7 @@ function update(
         : node.note !== undefined
           ? { note: node.note }
           : {}),
-      by: type === 'decision' ? 'ui' : 'mg',
+      by: author ? 'agent-api' : type === 'decision' ? 'ui' : 'mg',
       ...details,
     };
     appendEvent(dir, graphId, event);
@@ -331,6 +343,7 @@ export function addEvidence(
   id: string,
   summary: string,
   options: Pick<Evidence, 'link' | 'ok'> = {},
+  author?: Attribution,
 ): Evidence {
   text(summary, 'Summary', true);
   if (options.link !== undefined) text(options.link, 'Link', true);
@@ -348,13 +361,18 @@ export function addEvidence(
     (node, ts) => {
       const evidence: Evidence = {
         ts,
-        ...(process.env.MG_SESSION ? { session: process.env.MG_SESSION } : {}),
+        ...(author
+          ? { agent: author.agent, run: author.run }
+          : process.env.MG_SESSION
+            ? { session: process.env.MG_SESSION }
+            : {}),
         ...details,
       };
       (node.evidence ??= []).push(evidence);
     },
     'evidence',
     details,
+    author,
   );
   return node.evidence!.at(-1)!;
 }
@@ -364,6 +382,7 @@ export function markNode(
   id: string,
   status: MarkStatus,
   note?: string,
+  author?: Attribution,
 ) {
   if (!statuses.includes(status) || status === ('waiting_human' as string))
     throw new Error(
@@ -381,6 +400,8 @@ export function markNode(
       if (note !== undefined) node.note = note;
     },
     'mark',
+    undefined,
+    author,
   );
 }
 export function openGate(

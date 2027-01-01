@@ -56,6 +56,9 @@ export interface Evidence {
   ts: string;
   work?: string;
   session?: string;
+  /** Set for evidence written through the agent API: the capability's agent and run. */
+  agent?: string;
+  run?: string;
   summary: string;
   link?: string;
   ok?: boolean;
@@ -169,7 +172,10 @@ export interface GraphEvent {
   /** Node events record the owner after the change. */
   owner?: Owner;
   note?: string;
-  by: 'mg' | 'ui' | 'supervisor' | 'launcher';
+  /** Agent API writes: the capability's agent and run (never client-sent). */
+  agent?: string;
+  run?: string;
+  by: 'mg' | 'ui' | 'supervisor' | 'launcher' | 'agent-api';
 }
 export interface TerminalSession {
   id: string;
