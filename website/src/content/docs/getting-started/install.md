@@ -16,12 +16,15 @@ description: Build MetaEngineer Graph locally and create your first product.
 ```sh
 git clone https://github.com/john2408/metaengineer-graph.git
 cd metaengineer-graph
-npm ci && npm run build && npm start
+npm ci && npm run build
+bin/mg serve
 ```
 
-Open the **tokenised URL printed by the server**. It binds to `127.0.0.1`
-on port 4410 by default. Use `PORT=4411 npm start` for another port or
-`PORT=0 npm start` for a free port. Keep the token private.
+Open the **tokenised URL printed by `mg serve`**, or run `bin/mg open` to
+start the server if needed and open the app in your browser. It binds to
+`127.0.0.1` on port 4410 by default. Use `--port 4411` for another port or
+`--port 0` for a free port. `npm start` (or `PORT=… npm start`) runs the same
+server in the foreground. Keep the token private.
 
 `METAENGINEER_HOME` defaults to `~/metaengineer`; set an absolute path before
 starting to choose another storage home. For development, `npm run dev`

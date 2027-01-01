@@ -33,6 +33,7 @@ export function parseArgs(args: string[]) {
         'all',
         'swarm',
         'no-swarm',
+        'detach',
       ].includes(name)
     )
       options.set(name, true);

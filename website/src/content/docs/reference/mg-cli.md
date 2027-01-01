@@ -14,6 +14,38 @@ Add `--json` for structured output. Node commands resolve the graph from
 `MG_GRAPH` and `MG_SESSION`; marks, gate opens and evidence retain the session id.
 `mg graph use` changes the shared fallback without changing terminal bindings.
 
+## Server
+
+```sh
+mg serve [--port <n>] [--detach] [--json]
+mg open [graph] [--json]
+```
+
+The launcher, which starts swarm workers, runs inside the app server, so
+there is one server per storage home (`$METAENGINEER_HOME`). `mg serve` starts
+it in the foreground (Ctrl-C stops it) and prints the tokenised URL. If a
+server already runs for that home, it prints that server's URL and pid
+instead of starting a second one. `--detach` starts it in the background,
+logging to `$METAENGINEER_HOME/.server.log` (owner-only, never a symlink; the
+log shows the address but not the token, so use `mg open` or `mg serve` for the URL). `--port` defaults to 4410; `0`
+picks a free port. A port is used only when a new server starts.
+
+`mg open` starts a detached server if none runs, then opens the URL with
+`open` (macOS), `xdg-open` (Linux) or `start` (Windows). If none of these is
+available, or it fails, `mg open` prints the URL. `mg open <graph>` selects that
+graph of the current product (from the working folder, `MG_PRODUCT` or
+`--product`) without changing the shared current graph.
+
+Starts take an exclusive lock (`.server.lock`, taken over when its pid is
+dead), so concurrent starts give one server. A recorded server whose process
+lives but does not answer within 2 s blocks a new start with a "not answering"
+error; a dead pid or a refused port counts as no server. The running server records its pid, address and startup token in
+`$METAENGINEER_HOME/.server.json` (owner-only, removed on shutdown). Because
+the URL carries the token, `mg serve` and `mg open` refuse to run inside agent
+sessions (`MG_SESSION` or `MG_WORK` set). `mg swarm start` and `mg swarm redo`
+fail with `no MetaEngineer Graph server is running … Start it with: mg serve`
+when no server answers for the product's home, and queue nothing.
+
 ## Commands
 
 | Command                                                                                                                                  | Purpose                                                 |

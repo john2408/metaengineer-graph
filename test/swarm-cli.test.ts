@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, it } from 'vitest';
 import { spawnSync, execFile } from 'node:child_process';
 import { join, resolve } from 'node:path';
-import { fixture } from './helpers.js';
+import { fakeServer, fixture } from './helpers.js';
 import { createProduct } from '../src/core/products.js';
 import { createGraph, writeGraph, readGraph } from '../src/core/graphs.js';
 import { writeJson } from '../src/core/files.js';
 import { listWork, requestStop, workPath } from '../src/core/work.js';
 let f: ReturnType<typeof fixture>, dir: string;
+let server: Awaited<ReturnType<typeof fakeServer>>;
 const cli = (...args: string[]) =>
   spawnSync(
     process.execPath,
@@ -16,8 +17,9 @@ const cli = (...args: string[]) =>
       env: { ...process.env, MG_WORK: '', MG_GRAPH: 'work' },
     },
   );
-beforeEach(() => {
+beforeEach(async () => {
   f = fixture();
+  server = await fakeServer(f.home);
   dir = join(f.home, 'demo');
   createProduct(f.home, {
     id: 'demo',
@@ -32,7 +34,10 @@ beforeEach(() => {
     { id: 'one', title: 'One', brief: 'FAKE_WRITE a.txt one' },
   ]);
 });
-afterEach(() => f.cleanup());
+afterEach(() => {
+  server.stop();
+  f.cleanup();
+});
 it('configures, starts, skips, waits with 0/4/5/1, collects and redoes through the real CLI', () => {
   const configured = cli(
     'node',
