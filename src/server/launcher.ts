@@ -18,6 +18,7 @@ import {
 import { swarmItems } from '../core/swarm.js';
 import { appendEvent, readGraph } from '../core/graphs.js';
 import { getHarness, loadGenericHarnesses } from '../core/harnesses/index.js';
+import { assertRole, roleOfWork } from '../core/harnesses/roles.js';
 import type { HarnessAdapter } from '../core/harnesses/types.js';
 import { withGraphLock } from '../core/lock.js';
 import {
@@ -286,15 +287,9 @@ export function createLauncher(home: string, options: LauncherOptions = {}) {
     });
     const readOnly = row.kind === 'review';
     // Invariant 11: fail closed before creating any worktree or process.
-    if (
-      !(readOnly
-        ? adapter.sandbox.readOnlyEnforced
-        : adapter.sandbox.sandboxed) &&
-      readProduct(dir).allowUnsandboxed !== true
-    )
-      throw new Error(
-        `Harness ${row.harness} is not ${readOnly ? 'read-only enforced' : 'sandboxed'}; product requires allowUnsandboxed: true`,
-      );
+    assertRole(adapter, roleOfWork(row.kind), {
+      allowUnsandboxed: readProduct(dir).allowUnsandboxed === true,
+    });
     return { graph, adapter, readOnly, autonomy: graph.autonomy };
   }
   /**

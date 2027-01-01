@@ -17,7 +17,11 @@ import {
   writeGraph,
 } from '../src/core/graphs.js';
 import type { TerminalSession } from '../src/core/types.js';
-import { shellLaunch, terminals } from '../src/server/terminal.js';
+import {
+  masterHookSettings,
+  shellLaunch,
+  terminals,
+} from '../src/server/terminal.js';
 import { api } from '../src/server/api.js';
 import { spawn } from 'node-pty';
 import { execFileSync } from 'node:child_process';
@@ -214,6 +218,15 @@ it('gives every session terminal the graph rule and the agent wrappers', () => {
   expect(env.MG_SESSION_RULE).toContain('graph-run/SKILL.md');
   expect(env.MG_SESSION_RULE).not.toMatch(/[\r\n]/);
   expect(env.MG_CODEX_INSTRUCTIONS.startsWith('"')).toBe(true);
+  // OpenCode gets the same rule as an instructions file in its inline config.
+  const { instructions } = JSON.parse(env.MG_OPENCODE_CONFIG) as {
+    instructions: string[];
+  };
+  expect(JSON.parse(env.MG_CLAUDE_SETTINGS)).toEqual(masterHookSettings());
+  expect(instructions).toHaveLength(1);
+  expect(readFileSync(instructions[0], 'utf8')).toBe(
+    `${env.MG_SESSION_RULE}\n`,
+  );
   expect(env.PATH.split(':')[0]).toMatch(/bin\/agents$/);
   expect(env.MG_AGENTS_DIR).toMatch(/bin\/agents$/);
 });
@@ -523,7 +536,7 @@ it('deletes a session with its reopened predecessors, files and worktree; refuse
   exit({ exitCode: 0 });
   expect(existsSync(next.worktree!.path)).toBe(false);
   for (const id of [first.id, next.id])
-    for (const ext of ['json', 'log', 'prompt'])
+    for (const ext of ['json', 'log', 'prompt', 'rule.md'])
       expect(existsSync(join(f.home, 'demo', 'sessions', `${id}.${ext}`))).toBe(
         false,
       );

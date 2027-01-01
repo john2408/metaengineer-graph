@@ -14,6 +14,8 @@ export interface HarnessStatus {
   testedVersion: string | null;
   sandboxed: boolean;
   readOnlyEnforced: boolean;
+  /** The adapter may only review (Antigravity); allowUnsandboxed cannot lift it. */
+  reviewerOnly?: boolean;
   /** Can be started in a session terminal from New session. */
   interactive: boolean;
 }
@@ -80,6 +82,8 @@ async function detect(adapter: HarnessAdapter): Promise<HarnessStatus> {
     testedVersion: adapter.sandbox.testedVersion,
     sandboxed: adapter.sandbox.sandboxed,
     readOnlyEnforced: adapter.sandbox.readOnlyEnforced,
+    reviewerOnly:
+      adapter.roles?.length === 1 && adapter.roles[0] === 'reviewer',
     interactive: INTERACTIVE_HARNESSES.includes(adapter.id),
   };
 }

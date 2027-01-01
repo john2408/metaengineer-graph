@@ -187,8 +187,13 @@ mg swarm collect work-items
 ```
 
 Workers use only sandboxed harnesses (Claude Code, Codex, fake) unless the
-product's `product.json` sets `allowUnsandboxed: true`. Try it offline, with no
-API key or agent CLI:
+product's `product.json` sets `allowUnsandboxed: true`. Each harness takes only
+the roles it is eligible for: an implementer must be sandboxed, a reviewer
+read-only enforced, an orchestrator sandboxed with a verified `canOrchestrate`
+record (Claude Code today). Antigravity is reviewer only, always: implement and
+classify work on it is refused, whatever `allowUnsandboxed` says. Harnesses from
+`harnesses.json` are implementers or reviewers, never orchestrators. Try it
+offline, with no API key or agent CLI:
 
 ```sh
 npm run demo:swarm
@@ -197,6 +202,63 @@ npm run demo:swarm
 Read [Autonomous mode and swarm](https://john2408.github.io/metaengineer-graph/guides/autonomous-and-swarm/)
 and [Connect your harnesses](https://john2408.github.io/metaengineer-graph/guides/connect-harnesses/),
 and the [offline swarm demo](examples/swarm-demo/README.md).
+
+### Interactive master hook (Claude Code)
+
+In product terminals, `claude`, `codex` and `opencode` start through wrappers in
+`bin/agents` that add the session's graph rule (for OpenCode as an extra
+`instructions` file through `OPENCODE_CONFIG_CONTENT`; if you set that variable
+yourself, OpenCode starts without the rule and says so).
+
+`bin/hooks/mg-master-pretooluse` is a `PreToolUse` hook for a Claude Code session
+that acts as the master. It is active only when `MG_MASTER=1` is set (a master
+session, or a master attached with `mg master attach`); in any other product
+terminal it allows everything. For a master session in a product terminal the
+`claude` wrapper registers it with one `--settings`: if you pass your own
+`--settings` (JSON or a file), the hook is merged into a copy of it, and a value
+that cannot be merged stops the start. `claude -p` one-off runs do not get it.
+The hook denies native subagents (`Agent`, `Task`, `Workflow`), direct file
+writes (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`), and `Read`, `Grep` or
+`Glob` calls that reach `.secrets/` or a ledger (`.mg/`): also through a symlink,
+or a search root at or above one, including the default root when the current
+folder is a product. Bash runs only from an allowlist: one simple command,
+optionally after `MG_GRAPH=…` (no other assignment: `MG_SESSION=`, `MG_MASTER`,
+`MG_PRODUCT`, `METAENGINEER_HOME`, `PATH` and the rest are denied), with no
+unquoted `;`, `&`, `|`, `<`, `>`, parentheses or newline, and no `$(…)`, `$'…'`
+or backticks. Its program must be `mg` (any arguments; they are data for the
+server) or a read-only lookup: `git [--no-pager] status|log|diff|show|rev-parse`
+or `git branch --list` (without `-C`, `-c`, `--output`, `--ext-diff`,
+`--textconv`, `--show-signature` or `--no-index`), `pwd`, or `cat`, `head`,
+`tail`, `ls` on explicit paths outside `.secrets/` and `.mg/` with no glob,
+brace, `~` or `$` expansion. Everything else is denied with a message saying
+what is allowed. The server enforces the master's refusals for `mg`. The rules
+are **detected, not enforced**: the master runs unsandboxed, and the server-side
+checks are the real guard. `mg serve` and `mg open` refuse to run when
+`MG_WORK`, `MG_SESSION` or `MG_MASTER` is defined, even empty. To use the hook
+outside product terminals, add it to `.claude/settings.json` (product or user)
+with the same matcher, and set `MG_MASTER=1` in that session:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Task|Agent|Workflow",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/path/to/metaengineer-graph/bin/hooks/mg-master-pretooluse"
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+Headless workers and orchestrators load no settings (`--setting-sources ''`),
+so the hook never applies to them; orchestrators lose their subagent tools on
+the command line instead.
 
 ## Security model
 

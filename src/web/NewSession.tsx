@@ -40,11 +40,13 @@ export function workerOnlyNote(status: HarnessStatus) {
   const state = status.found
     ? `${name} ${status.version ?? 'installed'}`
     : `${name} not found`;
-  const role = status.sandboxed
-    ? 'swarm worker'
-    : status.readOnlyEnforced
-      ? 'swarm reviewer; implementing needs allowUnsandboxed in product.json'
-      : 'swarm worker only with allowUnsandboxed in product.json';
+  const role = status.reviewerOnly
+    ? 'swarm reviewer only'
+    : status.sandboxed
+      ? 'swarm worker'
+      : status.readOnlyEnforced
+        ? 'swarm reviewer; implementing needs allowUnsandboxed in product.json'
+        : 'swarm worker only with allowUnsandboxed in product.json';
   return `${state} · ${role}`;
 }
 /** Mirrors the server's worktree slug so the preview names the real folder. */

@@ -12,6 +12,9 @@ export const ANTIGRAVITY_REVIEW_SETTINGS = JSON.stringify({
 // Exit codes: 0 success, 1 error, 2 flag/usage error, 3 print timeout.
 export const antigravity: HarnessAdapter = {
   id: 'antigravity',
+  // Plan §8: not sandboxed, read-only enforced, so reviewer only; never an
+  // implementer or orchestrator, whatever allowUnsandboxed says.
+  roles: ['reviewer'],
   sandbox: {
     sandboxed: false,
     readOnlyEnforced: true,

@@ -65,6 +65,9 @@ export function createGenericHarness(
     value.reviewArgv === undefined ? argv : argvTemplate(id, value.reviewArgv);
   return {
     id,
+    // Conservative default (plan §7): worker roles only, never an
+    // orchestrator; no orchestration record, so canOrchestrate is false.
+    roles: ['implementer', 'reviewer'],
     sandbox: untestedSandbox('generic commands have no sandbox'),
     command(input: HarnessRunInput) {
       return (input.readOnly ? reviewArgv : argv).map((arg) =>

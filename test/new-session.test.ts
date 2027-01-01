@@ -37,6 +37,7 @@ const harnesses: HarnessStatus[] = [
   status('opencode', false, null, { sandboxed: false }),
   status('antigravity', true, '7.2.3', {
     sandboxed: false,
+    reviewerOnly: true,
     interactive: false,
   }),
   status('fake', true, null, { interactive: false }),
@@ -439,9 +440,7 @@ it('shows detected harnesses in the agent picker without blocking a missing one'
     [...container.querySelectorAll('.session-agent-note')].map(
       (n) => n.textContent,
     ),
-  ).toEqual([
-    'Antigravity 7.2.3 · swarm reviewer; implementing needs allowUnsandboxed in product.json',
-  ]);
+  ).toEqual(['Antigravity 7.2.3 · swarm reviewer only']);
   expect(container.querySelector('input[value="antigravity"]')).toBeNull();
   expect(container.querySelector('input[value="fake"]')).toBeNull();
 });

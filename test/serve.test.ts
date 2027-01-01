@@ -40,6 +40,13 @@ afterEach(() => {
     }
   f.cleanup();
 });
+/** process.env without the variables that mark an agent session. */
+const agentFree = () =>
+  Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) => !['MG_WORK', 'MG_SESSION', 'MG_MASTER'].includes(name),
+    ),
+  );
 function mg(args: string[], env: NodeJS.ProcessEnv = {}) {
   return spawnSync(
     process.execPath,
@@ -48,10 +55,10 @@ function mg(args: string[], env: NodeJS.ProcessEnv = {}) {
       encoding: 'utf8',
       timeout: 30_000,
       env: {
-        ...process.env,
+        // Unset, not empty: a defined MG_WORK/MG_SESSION/MG_MASTER is an
+        // agent session for mg serve and mg open.
+        ...agentFree(),
         METAENGINEER_HOME: f.home,
-        MG_WORK: '',
-        MG_SESSION: '',
         MG_PRODUCT: '',
         ...env,
       },
@@ -136,7 +143,14 @@ it('open prints the URL when no browser opener exists and links a graph', async 
 });
 
 it('refuses to print the token inside agent sessions', () => {
-  for (const env of [{ MG_WORK: 'w-1234abcd' }, { MG_SESSION: 's-1' }]) {
+  for (const env of [
+    { MG_WORK: 'w-1234abcd' },
+    { MG_SESSION: 's-1' },
+    { MG_MASTER: '1' },
+    // Defined but empty still counts (`MG_SESSION= mg open`).
+    { MG_SESSION: '' },
+    { MG_WORK: '' },
+  ]) {
     const result = mg(['serve', '--detach'], env);
     expect(result.status).toBe(1);
     expect(result.stderr).toContain('not in an agent session');
@@ -191,10 +205,8 @@ it('swarm start without a server says to run mg serve and queues nothing', () =>
 });
 
 const cliEnv = () => ({
-  ...process.env,
+  ...agentFree(),
   METAENGINEER_HOME: f.home,
-  MG_WORK: '',
-  MG_SESSION: '',
   MG_PRODUCT: '',
 });
 it('two concurrent detached starts give one server, and the log holds no token', async () => {

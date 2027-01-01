@@ -11,19 +11,20 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, expect, it } from 'vitest';
 
 const agents = fileURLToPath(new URL('../bin/agents', import.meta.url));
 const RULE = 'Graph g: "quoted" rule';
 const CODEX_RULE = '"Graph g: \\"quoted\\" rule"';
+const OPENCODE_CONFIG = '{"instructions":["/product/sessions/s-1.rule.md"]}';
 let root: string, real: string, prompt: string;
 beforeEach(() => {
   root = realpathSync(mkdtempSync(join(tmpdir(), 'mg-wrap-')));
   real = join(root, 'real');
   mkdirSync(real);
-  for (const name of ['claude', 'codex']) {
+  for (const name of ['claude', 'codex', 'opencode']) {
     // A fake CLI that prints its arguments, one per line.
     writeFileSync(join(real, name), '#!/bin/sh\nprintf "%s\\n" "$@"\n');
     chmodSync(join(real, name), 0o755);
@@ -45,6 +46,7 @@ function run(
       PATH: `${agents}:${real}:/usr/bin:/bin`,
       MG_SESSION_RULE: RULE,
       MG_CODEX_INSTRUCTIONS: CODEX_RULE,
+      MG_OPENCODE_CONFIG: OPENCODE_CONFIG,
       MG_PROMPT_FILE: prompt,
       ...env,
     },
@@ -59,6 +61,80 @@ it('gives a plain claude start the rule and the first message, once', () => {
   ]);
   expect(existsSync(prompt)).toBe(false);
   expect(run('claude', [])).toEqual(['--append-system-prompt', RULE]);
+});
+it('registers the master hook for master sessions only, as one --settings', () => {
+  const hook = { matcher: 'Bash', hooks: [{ type: 'command', command: 'h' }] };
+  const settings = JSON.stringify({ hooks: { PreToolUse: [hook] } });
+  // The merge helper runs on node, as mg does (after the fake CLIs on PATH).
+  const master = {
+    MG_MASTER: '1',
+    MG_CLAUDE_SETTINGS: settings,
+    PATH: `${agents}:${real}:${dirname(process.execPath)}:/usr/bin:/bin`,
+  };
+  expect(run('claude', [], master)).toEqual([
+    '--append-system-prompt',
+    RULE,
+    '--settings',
+    settings,
+    'Follow graph g',
+  ]);
+  expect(run('claude', ['--continue'], master)).toEqual([
+    '--append-system-prompt',
+    RULE,
+    '--settings',
+    settings,
+    '--continue',
+  ]);
+  // Not a master session: an ordinary product terminal gets no hook.
+  expect(
+    run('claude', ['--continue'], { MG_CLAUDE_SETTINGS: settings }),
+  ).toEqual(['--append-system-prompt', RULE, '--continue']);
+  expect(run('claude', ['-p', 'hi'], master)).toEqual(['-p', 'hi']);
+  expect(run('claude', ['mcp', 'list'], master)).toEqual(['mcp', 'list']);
+  // The user's own --settings (inline, as a file, or --settings=) gets the
+  // hook merged into a copy: one --settings, keeping both.
+  const own = {
+    model: 'x',
+    hooks: { PreToolUse: [{ matcher: 'Read', hooks: [] }], Stop: [] },
+  };
+  const merged = {
+    model: 'x',
+    hooks: { PreToolUse: [{ matcher: 'Read', hooks: [] }, hook], Stop: [] },
+  };
+  const file = join(root, 'own.json');
+  writeFileSync(file, JSON.stringify(own));
+  for (const args of [
+    ['--settings', JSON.stringify(own), '--continue'],
+    ['--settings', file, '--continue'],
+  ]) {
+    const out = run('claude', args, master);
+    expect(out.filter((a) => a === '--settings')).toHaveLength(1);
+    expect(out.slice(0, 3)).toEqual([
+      '--append-system-prompt',
+      RULE,
+      '--settings',
+    ]);
+    expect(JSON.parse(out[3])).toEqual(merged);
+    expect(out[4]).toBe('--continue');
+  }
+  const eq = run('claude', [`--settings=${file}`], master);
+  expect(eq).toHaveLength(3);
+  expect(JSON.parse(eq[2].slice('--settings='.length))).toEqual(merged);
+  // After `--`, "--settings" is prompt text: ours is added, nothing merged.
+  expect(run('claude', ['--', '--settings', 'x'], master)).toEqual([
+    '--append-system-prompt',
+    RULE,
+    '--settings',
+    settings,
+    '--',
+    '--settings',
+    'x',
+  ]);
+  // A --settings that cannot be merged stops the start instead of dropping
+  // the hook.
+  expect(() =>
+    run('claude', ['--settings', join(root, 'missing.json')], master),
+  ).toThrow();
 });
 it('keeps the first message for a later plain start when claude gets arguments', () => {
   expect(run('claude', ['--continue'])).toEqual([
@@ -116,6 +192,53 @@ it('classifies codex subcommands past option values and `--`', () => {
     'Follow graph g',
   ]);
   expect(existsSync(prompt)).toBe(false);
+});
+it('gives a plain opencode start the rule file and the first message, once', () => {
+  expect(existsSync(prompt)).toBe(true);
+  expect(run('opencode', [])).toEqual(['--prompt', 'Follow graph g']);
+  expect(existsSync(prompt)).toBe(false);
+  // No arguments at all: the fake prints one empty line.
+  expect(run('opencode', [])).toEqual(['']);
+});
+it('passes the graph rule to the opencode TUI through its inline config', () => {
+  writeFileSync(
+    join(real, 'opencode'),
+    '#!/bin/sh\nprintf "%s\\n" "${OPENCODE_CONFIG_CONTENT:-none}" "$@"\n',
+  );
+  expect(run('opencode', ['--model', 'p/m', '.'])).toEqual([
+    OPENCODE_CONFIG,
+    '--model',
+    'p/m',
+    '.',
+  ]);
+  // A prompt is never read as an opencode option.
+  writeFileSync(prompt, '--help');
+  expect(run('opencode', [])).toEqual([OPENCODE_CONFIG, '--prompt', ' --help']);
+  // One-off and management runs stay untouched and get no rule.
+  expect(run('opencode', ['run', 'hi'])).toEqual(['none', 'run', 'hi']);
+  expect(run('opencode', ['-m', 'p/m', 'run', 'x'])).toEqual([
+    'none',
+    '-m',
+    'p/m',
+    'run',
+    'x',
+  ]);
+  expect(run('opencode', ['auth', 'list'])).toEqual(['none', 'auth', 'list']);
+  // An option value that looks like a subcommand is not one.
+  expect(run('opencode', ['--agent', 'run'])).toEqual([
+    OPENCODE_CONFIG,
+    '--agent',
+    'run',
+  ]);
+  // The user's own inline config wins; the wrapper says so on stderr.
+  expect(
+    run('opencode', ['x'], { OPENCODE_CONFIG_CONTENT: '{"theme":"t"}' }),
+  ).toEqual(['{"theme":"t"}', 'x']);
+  // Outside a session it is a plain pass-through.
+  expect(run('opencode', ['x'], { MG_OPENCODE_CONFIG: '' })).toEqual([
+    'none',
+    'x',
+  ]);
 });
 it('passes through outside a session; leftover guard variables change nothing', () => {
   expect(run('claude', ['x'], { MG_SESSION_RULE: '' })).toEqual(['x']);

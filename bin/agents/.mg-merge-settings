@@ -1,0 +1,29 @@
+#!/usr/bin/env node
+// MetaEngineer Graph session wrapper helper: merges the master hook settings
+// (MG_CLAUDE_SETTINGS) into the user's own `claude --settings` value (a JSON
+// string or a file path) and prints one JSON document, so `claude` gets a
+// single --settings that keeps both. Fails (exit 1) rather than drop the hook.
+import { readFileSync } from 'node:fs';
+
+const object = (value) =>
+  value !== null && typeof value === 'object' && !Array.isArray(value);
+try {
+  const raw = process.argv[2] ?? '';
+  const user = JSON.parse(
+    raw.trimStart().startsWith('{') ? raw : readFileSync(raw, 'utf8'),
+  );
+  const hook = JSON.parse(process.env.MG_CLAUDE_SETTINGS ?? '');
+  if (!object(user) || !object(hook)) throw new Error('not an object');
+  const hooks = object(user.hooks) ? user.hooks : {};
+  const mine = Array.isArray(hooks.PreToolUse) ? hooks.PreToolUse : [];
+  const merged = {
+    ...user,
+    hooks: { ...hooks, PreToolUse: [...mine, ...hook.hooks.PreToolUse] },
+  };
+  process.stdout.write(JSON.stringify(merged));
+} catch (error) {
+  process.stderr.write(
+    `claude: cannot merge the MetaEngineer master hook into --settings (${error instanceof Error ? error.message : error})\n`,
+  );
+  process.exit(1);
+}

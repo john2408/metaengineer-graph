@@ -97,6 +97,30 @@ type Active = {
 const binDir = fileURLToPath(new URL('../../bin/', import.meta.url));
 // claude/codex wrappers that start the real CLI with the session's graph rule.
 const agentsDir = fileURLToPath(new URL('../../bin/agents', import.meta.url));
+const masterHook = fileURLToPath(
+  new URL('../../bin/hooks/mg-master-pretooluse', import.meta.url),
+);
+/** Every tool the master hook decides on (README shows the same matcher). */
+export const MASTER_HOOK_MATCHER =
+  'Bash|Write|Edit|MultiEdit|NotebookEdit|Read|Grep|Glob|Task|Agent|Workflow';
+/**
+ * Claude Code settings that register the master's PreToolUse hook. Every
+ * session terminal gets them as MG_CLAUDE_SETTINGS; bin/agents/claude passes
+ * them (one --settings, merged with the user's) only in a master session,
+ * MG_MASTER=1, which the master launch sets (slices 9b, 10).
+ */
+export function masterHookSettings(hook = masterHook) {
+  return {
+    hooks: {
+      PreToolUse: [
+        {
+          matcher: MASTER_HOOK_MATCHER,
+          hooks: [{ type: 'command', command: hook }],
+        },
+      ],
+    },
+  };
+}
 const shellDir = fileURLToPath(new URL('../../bin/shell/', import.meta.url));
 /**
  * Shell startup that keeps the agent wrappers first on PATH even after the
@@ -381,6 +405,12 @@ export function terminals(home: string) {
     const promptFile = path(product, id, 'prompt');
     if (!meta.promptSent) atomicWrite(promptFile, meta.startPrompt);
     if (previous) rmSync(path(product, previous.id, 'prompt'), { force: true });
+    // OpenCode has no system-prompt flag: its wrapper adds this file to the
+    // config's instructions (MG_OPENCODE_CONFIG, merged by opencode).
+    const ruleFile = path(product, id, 'rule.md');
+    atomicWrite(ruleFile, `${rule}\n`);
+    if (previous)
+      rmSync(path(product, previous.id, 'rule.md'), { force: true });
     const shell = process.env.SHELL || '/bin/sh';
     const launch = shellLaunch(shell, process.env);
     const proc = pty.spawn(shell, launch.args, {
@@ -396,6 +426,8 @@ export function terminals(home: string) {
         MG_PRODUCT: dir,
         MG_SESSION_RULE: rule,
         MG_CODEX_INSTRUCTIONS: tomlString(rule),
+        MG_OPENCODE_CONFIG: JSON.stringify({ instructions: [ruleFile] }),
+        MG_CLAUDE_SETTINGS: JSON.stringify(masterHookSettings()),
         MG_PROMPT_FILE: promptFile,
         MG_AGENTS_DIR: agentsDir,
         ...launch.env,
@@ -715,7 +747,7 @@ export function terminals(home: string) {
       }
       for (const s of chain) {
         s.deleted = true;
-        for (const ext of ['json', 'log', 'prompt'])
+        for (const ext of ['json', 'log', 'prompt', 'rule.md'])
           rmSync(path(product, s.meta.id, ext), { force: true });
         sessions.delete(`${product}/${s.meta.id}`);
       }

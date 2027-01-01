@@ -2,8 +2,10 @@
 # MetaEngineer Graph session wrapper for `claude`. It starts the real CLI with
 # this session's graph rule appended to the system prompt, so every request
 # is handled through the graph. A plain start (`claude`, no arguments) also
-# gets the session's first message, once. One-off runs (-p/--print) and
-# management subcommands run untouched.
+# gets the session's first message, once. In a master session (MG_MASTER=1)
+# it also gets the master's PreToolUse hook through one --settings
+# (MG_CLAUDE_SETTINGS, merged into the user's own --settings if given).
+# One-off runs (-p/--print) and management subcommands run untouched.
 case $0 in */*) mg_here=${0%/*} ;; *) mg_here=. ;; esac
 . "$mg_here/.mg-agent-lib.sh"
 real=$(mg_find_real claude) || {
@@ -25,7 +27,37 @@ case ${1:-} in
     exec "$real" "$@"
     ;;
 esac
-if [ "$#" -eq 0 ] && prompt=$(mg_claim_prompt); then
-  exec "$real" --append-system-prompt "$MG_SESSION_RULE" "$(mg_as_prompt "$prompt")"
+mg_plain=
+[ "$#" -eq 0 ] && mg_plain=1
+# Master sessions only (MG_MASTER=1): register the master hook. A --settings
+# of the user's own gets the hook merged into a copy, so claude receives one
+# --settings that keeps both; after `--` everything is the prompt.
+if [ "${MG_MASTER:-}" = 1 ] && [ -n "${MG_CLAUDE_SETTINGS:-}" ]; then
+  mg_merged=
+  mg_take=
+  mg_rest=
+  for arg in "$@"; do
+    shift
+    if [ -z "$mg_rest" ]; then
+      if [ -n "$mg_take" ]; then
+        arg=$(node "$mg_here/.mg-merge-settings" "$arg") || exit 1
+        mg_take=
+      else
+        case $arg in
+          --) mg_rest=1 ;;
+          --settings) mg_take=1 mg_merged=1 ;;
+          --settings=*)
+            arg=--settings=$(node "$mg_here/.mg-merge-settings" "${arg#--settings=}") || exit 1
+            mg_merged=1
+            ;;
+        esac
+      fi
+    fi
+    set -- "$@" "$arg"
+  done
+  [ -z "$mg_merged" ] && set -- --settings "$MG_CLAUDE_SETTINGS" "$@"
+fi
+if [ -n "$mg_plain" ] && prompt=$(mg_claim_prompt); then
+  exec "$real" --append-system-prompt "$MG_SESSION_RULE" "$@" "$(mg_as_prompt "$prompt")"
 fi
 exec "$real" --append-system-prompt "$MG_SESSION_RULE" "$@"

@@ -1,0 +1,251 @@
+#!/usr/bin/env node
+// Claude Code PreToolUse hook for the interactive MetaEngineer master (plan
+// §2, §4). Standalone ESM, no dependencies. It reads the hook input (JSON) on
+// stdin and, in MetaEngineer master sessions only, denies:
+// - native subagents (Agent, Task, Workflow): they never reach the ledger;
+// - direct file writes (Write, Edit, MultiEdit, NotebookEdit): the master
+//   plans and delegates; workers implement, graphs change through `mg`;
+// - Read, Grep and Glob calls that reach the capability secrets (.secrets/)
+//   or the ledger (.mg/), including a search root that contains them;
+// - every Bash command that is not on a short allowlist: one simple command
+//   (optionally after MG_GRAPH= assignments) that is `mg` with any arguments, or a
+//   read-only lookup (git status|log|diff|show|rev-parse|branch --list;
+//   cat, head, tail, ls on explicit paths outside .secrets/ and .mg/; pwd).
+//   Anything chained, piped, redirected, substituted, globbed or expanded
+//   is denied.
+// The server enforces the master's refusals for `mg` commands. Detected, not
+// enforced (plan §2): the master runs unsandboxed and the server-side checks
+// are the real guard; this hook catches mistakes.
+// Allow = exit 0 with no output, so Claude Code's own permission rules still
+// apply. Deny = the documented JSON decision on stdout, exit 0.
+// Active only in master sessions: MG_MASTER=1 (set for a master terminal and
+// for a master attached with `mg master attach`, slice 9b). Otherwise it
+// allows everything, so a plugin-wide install leaves other sessions alone.
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { homedir } from 'node:os';
+import { isAbsolute, resolve, sep } from 'node:path';
+
+const SUBAGENT_TOOLS = new Set(['Agent', 'Task', 'Workflow']);
+const WRITE_TOOLS = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
+const SAFE_ASSIGNMENTS = new Set(['MG_GRAPH']);
+const FILE_READERS = new Set(['cat', 'head', 'tail', 'ls']);
+const GIT_READ = new Set(['status', 'log', 'diff', 'show', 'rev-parse']);
+// Options that make a read-only git command write a file, run a program or
+// read a file outside the repository.
+const GIT_UNSAFE_ARG =
+  /^--(output|ext-diff|textconv|exec|show-signature|no-index)/;
+const ALLOWED =
+  'only one plain command runs here: mg, or a read-only lookup (git status|log|diff|show|rev-parse|branch --list, cat, head, tail, ls on explicit paths, pwd), with no ; & | > < $ ( ) backticks, globs or ~, and no assignment but MG_GRAPH=; put other work in a graph node for a worker';
+const SECRET =
+  'the master capability secrets and the ledger are read only through mg';
+
+const home = resolve(
+  process.env.METAENGINEER_HOME || resolve(homedir(), 'metaengineer'),
+);
+const protectedDirs = [resolve(home, '.secrets')];
+
+/**
+ * Split one shell command into words, honouring single quotes, double quotes
+ * and backslash escapes. Returns null when the command is more than one
+ * simple command or could run something else: an unquoted ; & | < > ( ) or
+ * newline, `$(` or a backtick anywhere, ANSI-C `$'…'` or `$"…"` quoting, an
+ * unmatched quote, a trailing backslash or a line continuation. Each word
+ * keeps `plain` (written without any quote, escape or `$`, so `'git'` or `$X`
+ * never counts as a program name), `assign` (a plain NAME= prefix) and
+ * `expands` (an unquoted glob, brace or tilde, or a `$` expansion outside
+ * single quotes: the shell, not the text, decides what it names).
+ */
+function tokenize(command) {
+  const words = [];
+  let word = null;
+  const start = () => (word ??= { text: '', plain: true, expands: false });
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i];
+    if (c === ' ' || c === '\t') {
+      if (word) words.push(word);
+      word = null;
+    } else if (c === "'") {
+      const end = command.indexOf("'", i + 1);
+      if (end < 0) return null;
+      start().text += command.slice(i + 1, end);
+      word.plain = false;
+      i = end;
+    } else if (c === '"') {
+      start().plain = false;
+      let j = i + 1;
+      for (; j < command.length && command[j] !== '"'; j++) {
+        if (command[j] === '`' || command.startsWith('$(', j)) return null;
+        if (command[j] === '$') word.expands = true;
+        if (command[j] === '\\') {
+          j++;
+          if (j >= command.length) return null;
+        }
+        word.text += command[j];
+      }
+      if (j >= command.length) return null;
+      i = j;
+    } else if (c === '\\') {
+      const next = command[i + 1];
+      if (next === undefined || next === '\n' || next === '\r') return null;
+      start().text += next;
+      word.plain = false;
+      i++;
+    } else if (';&|<>()`\n\r'.includes(c)) {
+      return null;
+    } else {
+      if (c === '$') {
+        if ('(\'"'.includes(command[i + 1] ?? '')) return null;
+        start().plain = false;
+        word.expands = true;
+      }
+      if ('*?[]{}'.includes(c) || (c === '~' && !word)) start().expands = true;
+      // An assignment's name is written plainly, before any quote or `$`.
+      if (c === '=' && start().plain && word.assign === undefined)
+        word.assign = /^[A-Za-z_][A-Za-z0-9_]*$/.test(word.text);
+      start().text += c;
+    }
+  }
+  if (word) words.push(word);
+  return words;
+}
+/** The real path, following symlinks where the path exists. */
+function real(path) {
+  try {
+    return realpathSync(path);
+  } catch {
+    return resolve(path);
+  }
+}
+const inside = (path, dir) => path === dir || path.startsWith(dir + sep);
+/** A path is protected if it is, or lies in, .secrets/ or .mg/ anywhere. */
+function protectedPath(path, cwd) {
+  const abs = resolve(cwd, path);
+  return [abs, real(abs)].some(
+    (p) =>
+      p.split(sep).some((part) => part === '.secrets' || part === '.mg') ||
+      protectedDirs.some((dir) => inside(p, dir) || inside(p, real(dir))),
+  );
+}
+/**
+ * A search root reaches what it contains: the secrets directory, the ledger
+ * of the product it is in or above (<home>/<product>/.mg), or a `.mg` folder
+ * directly below it.
+ */
+function reachesSecrets(root, cwd) {
+  const abs = real(resolve(cwd, root));
+  if (protectedPath(root, cwd) || existsSync(resolve(abs, '.mg'))) return true;
+  const dirs = [...protectedDirs];
+  for (const base of [home, real(home)])
+    if (inside(abs, base) && abs !== base) {
+      const product = abs.slice(base.length + 1).split(sep)[0];
+      dirs.push(resolve(base, product, '.mg'));
+    }
+  return dirs.some((dir) => inside(dir, abs) || inside(real(dir), abs));
+}
+function bashReason(command, cwd) {
+  const words = tokenize(command);
+  if (!words) return ALLOWED;
+  // Leading assignments from a short list only. MG_SESSION, MG_MASTER,
+  // MG_CAPABILITY*, MG_SERVER, MG_PRODUCT, METAENGINEER_HOME, PATH, GIT_* and
+  // the like could clear a guard, point mg elsewhere or change what runs.
+  let k = 0;
+  for (; k < words.length && words[k].assign; k++) {
+    const name = words[k].text.slice(0, words[k].text.indexOf('='));
+    if (!SAFE_ASSIGNMENTS.has(name)) return ALLOWED;
+  }
+  const [program, ...args] = words.slice(k);
+  if (!program || !program.plain) return ALLOWED;
+  const name = program.text;
+  // mg arguments are data for the server, which enforces the master's rules.
+  if (name === 'mg') return null;
+  if (args.some((a) => a.expands)) return ALLOWED;
+  if (name === 'pwd') return args.length ? ALLOWED : null;
+  if (FILE_READERS.has(name)) {
+    if (name === 'ls' && args.some((a) => /^-[^-]*R|^--recursive/.test(a.text)))
+      return ALLOWED;
+    const paths = args.filter((a) => !a.text.startsWith('-'));
+    if (paths.some((a) => protectedPath(a.text, cwd))) return SECRET;
+    // ls lists names only; reading needs explicit paths (no stdin use).
+    if (name !== 'ls' && !paths.length) return ALLOWED;
+    return null;
+  }
+  if (name === 'git') {
+    let i = 0;
+    // Global options: --no-pager only (-C and -c could point git elsewhere
+    // or set a pager, an alias or a hook that runs a program).
+    while (args[i]?.text === '--no-pager') i++;
+    const sub = args[i];
+    const rest = args.slice(i + 1);
+    if (!sub || !sub.plain) return ALLOWED;
+    if (rest.some((a) => GIT_UNSAFE_ARG.test(a.text))) return ALLOWED;
+    if (rest.some((a) => /(^|[/:])\.(secrets|mg)(\/|$)/.test(a.text)))
+      return SECRET;
+    if (GIT_READ.has(sub.text)) return null;
+    if (
+      sub.text === 'branch' &&
+      rest[0]?.text === '--list' &&
+      rest.slice(1).every((a) => !a.text.startsWith('-'))
+    )
+      return null;
+  }
+  return ALLOWED;
+}
+function deny(reason) {
+  process.stdout.write(
+    JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: 'PreToolUse',
+        permissionDecision: 'deny',
+        permissionDecisionReason: `MetaEngineer master: ${reason}.`,
+      },
+    }) + '\n',
+  );
+  process.exit(0);
+}
+function decide(input) {
+  const tool = typeof input?.tool_name === 'string' ? input.tool_name : '';
+  if (!tool) return 'unreadable hook input';
+  const cwd =
+    typeof input.cwd === 'string' && isAbsolute(input.cwd)
+      ? input.cwd
+      : process.cwd();
+  const toolInput =
+    input.tool_input && typeof input.tool_input === 'object'
+      ? input.tool_input
+      : {};
+  if (SUBAGENT_TOOLS.has(tool))
+    return 'native subagents bypass the ledger; start agents with mg agent spawn';
+  if (WRITE_TOOLS.has(tool))
+    return 'the master does not write files; put the change in a graph node for a worker, or use mg';
+  if (tool === 'Bash') {
+    if (typeof toolInput.command !== 'string') return 'unreadable Bash command';
+    return bashReason(toolInput.command, cwd);
+  }
+  if (tool === 'Read' && typeof toolInput.file_path === 'string')
+    return protectedPath(toolInput.file_path, cwd) ? SECRET : null;
+  if (tool === 'Grep' || tool === 'Glob') {
+    const root = typeof toolInput.path === 'string' ? toolInput.path : cwd;
+    // Grep's pattern is a regex over contents; its glob and Glob's pattern
+    // select files.
+    const glob = tool === 'Grep' ? toolInput.glob : toolInput.pattern;
+    if (
+      reachesSecrets(root, cwd) ||
+      (typeof glob === 'string' && /\.(secrets|mg)\b/.test(glob))
+    )
+      return `${SECRET}; search a folder that does not contain .secrets/ or .mg/`;
+  }
+  return null;
+}
+
+const active = process.env.MG_MASTER === '1';
+if (!active) process.exit(0);
+let input;
+try {
+  input = JSON.parse(readFileSync(0, 'utf8'));
+} catch {
+  // Fail closed in a master session: an unreadable call is not allowed.
+  deny('unreadable hook input');
+}
+const reason = decide(input);
+if (reason) deny(reason);
+process.exit(0);
