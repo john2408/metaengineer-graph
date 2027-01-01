@@ -130,6 +130,15 @@ goes through `POST /api/products/<product>/ledger/rebuild`; a server that does
 not answer makes it refuse; with none, the CLI writes the ledger itself while
 holding the server start lock, so no server can start mid-rebuild.
 
+`mg work list` and `GET /api/products/<product>/graphs/<id>/work` are views on
+the ledger: they open it read-only and never write, migrate or rebuild it.
+Worker fields still come from the work files; the ledger adds `role`,
+`parentId`, `claimedDoneAt` and `verifiedDoneAt` to each row (in `--json` and
+the API), and the API lists agents that exist only in the ledger under
+`agents`. A worker not mirrored yet still shows. When the ledger is missing,
+unreadable or has no agents for the graph, both list the work files; the API
+then reports `source: "files"` and a `note`.
+
 `mg gate wait` blocks indefinitely unless `--timeout <seconds>` is supplied
 (decimal seconds are allowed). It returns the decision, optional comment and
 `decidedAt`; exit codes are **0 approved**, **3 rejected**, **4 timeout**.

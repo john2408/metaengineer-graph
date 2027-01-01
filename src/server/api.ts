@@ -38,11 +38,12 @@ import {
 } from './productFiles.js';
 import { readAutonomy, turnOn, turnOff } from '../core/autonomy.js';
 
-import { listWork, requestStop, stopAll, type WorkRow } from '../core/work.js';
+import { requestStop, stopAll, type WorkRow } from '../core/work.js';
+import { workList, type AgentView, type LedgerFields } from '../core/views.js';
 import type { LedgerMirror } from '../core/mirror.js';
 
 // An explicit allowlist: new registry internals must never leak to the browser.
-function safeWork(row: WorkRow) {
+function safeWork(row: WorkRow & Partial<LedgerFields>) {
   const {
     id,
     node,
@@ -60,6 +61,10 @@ function safeWork(row: WorkRow) {
     minutes,
     tokens,
     stopRequested,
+    role,
+    parentId,
+    claimedDoneAt,
+    verifiedDoneAt,
   } = row;
   return {
     id,
@@ -78,15 +83,34 @@ function safeWork(row: WorkRow) {
     minutes,
     tokens,
     stopRequested,
+    role,
+    parentId,
+    claimedDoneAt,
+    verifiedDoneAt,
   };
 }
-function workView(dir: string, graph: string) {
+export interface WorkView {
+  autonomy: ReturnType<typeof readAutonomy>;
+  /** Worker rows; the ledger fields are absent on older servers. */
+  work: (Omit<ReturnType<typeof safeWork>, keyof LedgerFields> &
+    Partial<LedgerFields>)[];
+  /** Agents that exist only in the ledger (not workers). */
+  agents?: AgentView[];
+  /** `files` when the ledger was missing or empty for this graph. */
+  source?: 'ledger' | 'files';
+  note?: string;
+}
+// Opens the ledger read-only (work files for worker fields); never writes it.
+function workView(dir: string, graph: string): WorkView {
+  const { source, note, work, agents } = workList(dir, graph);
   return {
     autonomy: readAutonomy(dir, graph),
-    work: listWork(dir, graph).map(safeWork),
+    work: work.map(safeWork),
+    agents,
+    source,
+    ...(note ? { note } : {}),
   };
 }
-export type WorkView = ReturnType<typeof workView>;
 
 export function json(response: ServerResponse, status: number, value: unknown) {
   response.writeHead(status, {

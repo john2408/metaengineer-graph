@@ -40,7 +40,8 @@ import {
   collectSwarm,
   formatSwarm,
 } from '../core/swarm.js';
-import { listWork, requestStop, stopAll } from '../core/work.js';
+import { requestStop, stopAll } from '../core/work.js';
+import { workList } from '../core/views.js';
 import { rebuildLedger } from '../core/mirror.js';
 import {
   findServer,
@@ -429,7 +430,7 @@ async function main() {
   if (command === 'work') {
     const rows =
       action === 'list'
-        ? listWork(dir, graphId)
+        ? workList(dir, graphId).work
         : args.has('all')
           ? stopAll(dir, graphId)
           : [requestStop(dir, graphId, id)];
